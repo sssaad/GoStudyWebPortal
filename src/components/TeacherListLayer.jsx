@@ -19,6 +19,9 @@ import BankDetailModal from "../components/BankDetailModal";
 
 const FALLBACK_AVATAR = "https://gostudy.ae/assets/invalid-square.png";
 
+const getTimezoneName = (teacher) =>
+  String(teacher?.timezone_name || "").trim();
+
 const PORTAL_RESET_PASSWORD_URL =
   "https://api.learnyourlanguage.org/RestController_Thirdparty.php?view=portal_reset_user_password";
 
@@ -119,6 +122,7 @@ const TeacherListLayer = () => {
 
   const [nationalityFilter, setNationalityFilter] = useState("");
   const [subjectFilter, setSubjectFilter] = useState("");
+  const [timezoneFilter, setTimezoneFilter] = useState("");
 
   const [nationalities, setNationalities] = useState([]);
 
@@ -874,6 +878,17 @@ const TeacherListLayer = () => {
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [teachers]);
 
+  const timezoneOptions = useMemo(() => {
+    const timezoneSet = new Set();
+
+    (teachers || []).forEach((teacher) => {
+      const timezoneName = getTimezoneName(teacher);
+      if (timezoneName) timezoneSet.add(timezoneName);
+    });
+
+    return Array.from(timezoneSet).sort((a, b) => a.localeCompare(b));
+  }, [teachers]);
+
   // ----- filters -----
   const filteredTeachers = teachers.filter((teacher) => {
     if (compFilter === "complete" && isIncomplete(teacher)) return false;
@@ -883,7 +898,7 @@ const TeacherListLayer = () => {
       statusFilter === "" ||
       (teacher.is_active === 1 ? "Active" : "Inactive") === statusFilter;
 
-    const fullText = `${displayName(teacher)} ${getEmail(teacher)} ${getPhone(teacher)} ${getNationalityName(teacher)} ${getTeacherSubjectsText(teacher)}`.toLowerCase();
+    const fullText = `${displayName(teacher)} ${getEmail(teacher)} ${getPhone(teacher)} ${getNationalityName(teacher)} ${getTeacherSubjectsText(teacher)} ${getTimezoneName(teacher)}`.toLowerCase();
     const matchesSearch = fullText.includes((searchTerm || "").toLowerCase());
 
     const jd = getJoinDate(teacher);
@@ -901,13 +916,18 @@ const TeacherListLayer = () => {
         (s) => String(s?.subjectid ?? "") === String(subjectFilter)
       );
 
+    const matchesTimezone =
+      timezoneFilter === "" ||
+      getTimezoneName(teacher) === timezoneFilter;
+
     return (
       matchesSearch &&
       matchesStatus &&
       afterStart &&
       beforeEnd &&
       matchesNationality &&
-      matchesSubject
+      matchesSubject &&
+      matchesTimezone
     );
   });
 
@@ -1312,7 +1332,7 @@ const TeacherListLayer = () => {
           <input
             type="text"
             className="form-control w-auto"
-            placeholder="Search"
+            placeholder="Search name, subject or timezone"
             value={searchTerm}
             onChange={(e) => {
               setSearchTerm(e.target.value);
@@ -1396,6 +1416,23 @@ const TeacherListLayer = () => {
             ))}
           </select>
 
+          <select
+            className="form-select form-select-sm w-auto"
+            value={timezoneFilter}
+            onChange={(e) => {
+              setTimezoneFilter(e.target.value);
+              setCurrentPage(1);
+            }}
+            aria-label="Filter teachers by timezone"
+          >
+            <option value="">Timezone: All</option>
+            {timezoneOptions.map((timezone) => (
+              <option key={timezone} value={timezone}>
+                {timezone}
+              </option>
+            ))}
+          </select>
+
           <button
             onClick={() => {
               setSearchTerm("");
@@ -1405,6 +1442,7 @@ const TeacherListLayer = () => {
               setEndDate("");
               setNationalityFilter("");
               setSubjectFilter("");
+              setTimezoneFilter("");
               setCurrentPage(1);
             }}
             className="btn btn-outline-secondary btn-sm"

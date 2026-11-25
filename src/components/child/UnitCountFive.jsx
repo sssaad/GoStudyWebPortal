@@ -389,10 +389,9 @@ const UnitCountFive = () => {
   }, [selectedRole]);
 
   const getToggleButtonClass = (isActive) =>
-    `px-3 py-1 border rounded-pill text-sm fw-medium ${
-      isActive
-        ? 'text-white'
-        : 'border-secondary-light text-secondary-light bg-transparent'
+    `px-3 py-1 border rounded-pill text-sm fw-medium ${isActive
+      ? 'text-white'
+      : 'border-secondary-light text-secondary-light bg-transparent'
     }`;
 
   if (loading) {
@@ -485,9 +484,9 @@ const UnitCountFive = () => {
                   </div>
 
                   <EyeButton
-  isVisible={showSecureValues}
-  onClick={() => setShowSecureValues((prev) => !prev)}
-/>
+                    isVisible={showSecureValues}
+                    onClick={() => setShowSecureValues((prev) => !prev)}
+                  />
                 </div>
 
                 <div className="d-flex justify-content-between flex-wrap gap-8">
@@ -551,31 +550,6 @@ const UnitCountFive = () => {
               </div>
             </div>
 
-            <div className="card p-3 radius-8 shadow-none bg-gradient-dark-start-4 mb-0">
-              <div className="card-body p-0">
-                <div className="d-flex align-items-center justify-content-between gap-2 mb-12">
-                  <div className="d-flex align-items-center gap-2">
-                    <span className="w-48-px h-48-px bg-base text-success text-2xl d-flex justify-content-center align-items-center rounded-circle">
-                      <i className="ri-line-chart-fill" />
-                    </span>
-                    <div>
-                      <span className="fw-medium text-secondary-light text-lg">Total Profit</span>
-                    </div>
-                  </div>
-
-                  {/* <EyeButton
-                    isVisible={showProfitValues}
-                    onClick={() => setShowProfitValues((prev) => !prev)}
-                  /> */}
-                </div>
-
-                <div className="d-flex justify-content-between flex-wrap gap-8">
-                  <h5 className="fw-semibold mb-0">
-                    {secureAed(dashboardData?.profit, showSecureValues)}
-                  </h5>
-                </div>
-              </div>
-            </div>
           </div>
 
           <div className="col-xxl-8">
@@ -646,9 +620,9 @@ const UnitCountFive = () => {
                             style={
                               isActive
                                 ? {
-                                    backgroundColor: role.color,
-                                    borderColor: role.color,
-                                  }
+                                  backgroundColor: role.color,
+                                  borderColor: role.color,
+                                }
                                 : {}
                             }
                           >
@@ -708,6 +682,111 @@ const UnitCountFive = () => {
                       No enrollment data available
                     </div>
                   )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="col-12">
+            <div className="row g-3 pt-1">
+              <div className="col-12 col-md-6">
+                <div
+                  className="card p-3 radius-8 shadow-none h-100"
+                  style={{
+                    background:
+                      'linear-gradient(135deg, rgba(29, 185, 84, 0.18), rgba(47, 60, 81, 0.96))',
+                    border: '1px solid rgba(69, 179, 105, 0.32)',
+                  }}
+                >
+                  <div className="card-body p-0">
+                    <div className="d-flex align-items-center justify-content-between gap-2 mb-14">
+                      <div className="d-flex align-items-center gap-2">
+                        <span
+                          className="w-48-px h-48-px text-2xl d-flex justify-content-center align-items-center rounded-circle"
+                          style={{
+                            background: 'rgba(69, 179, 105, 0.18)',
+                            color: '#45B369',
+                          }}
+                        >
+                          <i className="ri-line-chart-fill" />
+                        </span>
+
+                        <div>
+                          <span className="fw-semibold text-primary-light text-lg">
+                            Total Profit
+                          </span>
+                          {/* <div className="text-secondary-light text-sm">
+                            Cash-based profit
+                          </div> */}
+                        </div>
+                      </div>
+
+                      {/* <span
+                        className="text-success-main text-sm fw-semibold px-2 py-1 rounded-pill"
+                        style={{
+                          background: 'rgba(69, 179, 105, 0.16)',
+                        }}
+                      >
+                        Paid Payouts
+                      </span> */}
+                    </div>
+
+                    <h4 className="fw-bold mb-0">
+                      {secureAed(dashboardData?.profit, showSecureValues)}
+                    </h4>
+                  </div>
+                </div>
+              </div>
+
+              <div className="col-12 col-md-6">
+                <div
+                  className="card p-3 radius-8 shadow-none h-100"
+                  style={{
+                    background:
+                      'linear-gradient(135deg, rgba(249, 140, 8, 0.18), rgba(47, 60, 81, 0.96))',
+                    border: '1px solid rgba(249, 140, 8, 0.32)',
+                  }}
+                >
+                  <div className="card-body p-0">
+                    <div className="d-flex align-items-center justify-content-between gap-2 mb-14">
+                      <div className="d-flex align-items-center gap-2">
+                        <span
+                          className="w-48-px h-48-px text-2xl d-flex justify-content-center align-items-center rounded-circle"
+                          style={{
+                            background: 'rgba(249, 140, 8, 0.18)',
+                            color: '#F98C08',
+                          }}
+                        >
+                          <i className="ri-wallet-3-fill" />
+                        </span>
+
+                        <div>
+                          <span className="fw-semibold text-primary-light text-lg">
+                            Total Payable to Teachers
+                          </span>
+                          {/* <div className="text-secondary-light text-sm">
+                            Outstanding teacher payout
+                          </div> */}
+                        </div>
+                      </div>
+
+                      {/* <span
+                        className="text-warning-main text-sm fw-semibold px-3 py-1 rounded-pill"
+                        style={{
+                          background: 'rgba(249, 140, 8, 0.16)',
+                        }}
+                      >
+                        Pending
+                      </span> */}
+                    </div>
+
+                    <h4 className="fw-bold mb-0">
+                      {secureAed(
+                        dashboardData?.total_payable_to_teachers_aed,
+                        showSecureValues
+                      )}
+                    </h4>
+                  </div>
                 </div>
               </div>
             </div>

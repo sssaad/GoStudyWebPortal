@@ -33,7 +33,7 @@ const TeacherPayoutListPage = () => {
   const [totalRevenue, setTotalRevenue] = useState(0);
   const [totalProfitApi, setTotalProfitApi] = useState(0);
   const [totalTutorPayout, setTotalTutorPayout] = useState(0);
-
+const [totalPayableToTeachers, setTotalPayableToTeachers] = useState(0);
   const [searchTerm, setSearchTerm] = useState("");
   const [paidFilter, setPaidFilter] = useState("");
   const [methodFilter, setMethodFilter] = useState("");
@@ -359,6 +359,9 @@ const TeacherPayoutListPage = () => {
         counts?.total_tutor_payout_aed,
       );
 
+      const payableToTeachers = parseAmount(
+  counts?.total_payable_to_teachers_aed,
+);
       if (!isMountedRef.current) {
         return;
       }
@@ -366,6 +369,7 @@ const TeacherPayoutListPage = () => {
       setTotalRevenue(revenue);
       setTotalProfitApi(profit);
       setTotalTutorPayout(tutorPayout);
+      setTotalPayableToTeachers(payableToTeachers);
     } catch (error) {
       console.error(
         "Total revenue/profit/payout fetch error:",
@@ -379,6 +383,7 @@ const TeacherPayoutListPage = () => {
       setTotalRevenue(0);
       setTotalProfitApi(0);
       setTotalTutorPayout(0);
+      setTotalPayableToTeachers(0);
     }
   };
 
@@ -1334,18 +1339,23 @@ const TeacherPayoutListPage = () => {
     const totalProfit =
       Number(totalProfitApi) || 0;
 
-    return {
-      total,
-      paid,
-      unpaid,
-      totalProfit,
-      totalPayment,
-    };
+    const totalPayable =
+  Number(totalPayableToTeachers) || 0;
+
+   return {
+  total,
+  paid,
+  unpaid,
+  totalProfit,
+  totalPayment,
+  totalPayable,
+};
   }, [
-    filteredData,
-    totalProfitApi,
-    totalTutorPayout,
-  ]);
+  filteredData,
+  totalProfitApi,
+  totalTutorPayout,
+  totalPayableToTeachers,
+]);
 
   const getExportRows = () =>
     filteredData.map(
@@ -2035,7 +2045,7 @@ const TeacherPayoutListPage = () => {
           <div className="col-12 col-md-3">
             <div className="sub-card">
               <div className="sub-muted">
-                Total Paid Amount
+                Total Paid Amount to Teachers
               </div>
 
               <div
@@ -2050,6 +2060,22 @@ const TeacherPayoutListPage = () => {
               </div>
             </div>
           </div>
+          <div className="col-12 col-md-3">
+  <div className="sub-card">
+    <div className="sub-muted">
+      Total Payable to Teachers
+    </div>
+
+    <div
+      style={{
+        fontSize: 22,
+        fontWeight: 700,
+      }}
+    >
+      {money(summary.totalPayable)}
+    </div>
+  </div>
+</div>
         </div>
 
         <div className="table-responsive">
