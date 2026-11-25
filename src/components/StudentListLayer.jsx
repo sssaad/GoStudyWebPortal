@@ -29,6 +29,13 @@ const API_HEADERS = {
   projectid: "1",
 };
 
+const RUN_SP_URL =
+  "https://api.learnyourlanguage.org/RestController_Thirdparty.php?view=runStoredProcedure";
+
+const REGISTRATION_REQUESTS_PROCEDURE = "sp_get_group_programme_enquiries";
+const REGISTRATION_REQUEST_BY_STUDENT_PROCEDURE =
+  "sp_get_registration_request_by_student_userid";
+
 const EYE_ICON = `
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
     xmlns="http://www.w3.org/2000/svg">
@@ -116,6 +123,11 @@ const StudentListLayer = () => {
   const [seedRow, setSeedRow] = useState(null);
 
   const [showRegisterStudentModal, setShowRegisterStudentModal] = useState(false);
+
+  const [registrationRequestsByStudentId, setRegistrationRequestsByStudentId] =
+    useState({});
+  const [registrationRequests, setRegistrationRequests] = useState([]);
+  const [registrationRequestsLoaded, setRegistrationRequestsLoaded] = useState(false);
 
   const [compFilter, setCompFilter] = useState("all");
 
@@ -252,6 +264,108 @@ const StudentListLayer = () => {
     return n;
   };
 
+  const normalizeRequestText = (value) =>
+    String(value || "")
+      .trim()
+      .replace(/\s+/g, " ")
+      .toLowerCase();
+
+  const normalizeRequestPhone = (value) => String(value || "").replace(/\D/g, "");
+
+  const getRequestValue = (request, ...keys) => {
+    for (const key of keys) {
+      const value = request?.[key];
+      if (value !== null && value !== undefined && String(value).trim() !== "") {
+        return String(value).trim();
+      }
+    }
+    return "";
+  };
+
+  const findRegistrationRequestForStudent = (row, userId, requests = []) => {
+    const activeRequests = (requests || []).filter(
+      (request) => String(request?.deleted ?? "0") !== "1"
+    );
+
+    const linked = activeRequests.find(
+      (request) =>
+        Number(request?.registered_student_userid) === Number(userId)
+    );
+
+    if (linked) return linked;
+
+    // Legacy fallback: older rows may not yet expose registered_student_userid
+    // through the procedure. Only accept a unique exact match.
+    const studentEmail = normalizeRequestText(getEmail(row));
+    const byEmail = studentEmail
+      ? activeRequests.filter(
+        (request) =>
+          normalizeRequestText(
+            getRequestValue(request, "student_email", "studentEmail")
+          ) === studentEmail
+      )
+      : [];
+
+    if (byEmail.length === 1) return byEmail[0];
+
+    const fullName = normalizeRequestText(
+      `${getFirstName(row)} ${getLastName(row)}`.trim() || row?.fullname || ""
+    );
+    const parentEmail = normalizeRequestText(getParentEmail(row));
+    const parentPhone = normalizeRequestPhone(getPhone(row));
+
+    const byFullMatch = activeRequests.filter((request) => {
+      return (
+        !!fullName &&
+        normalizeRequestText(
+          getRequestValue(request, "student_name", "studentName")
+        ) === fullName &&
+        !!parentEmail &&
+        normalizeRequestText(
+          getRequestValue(request, "parent_email_address", "parentEmailAddress")
+        ) === parentEmail &&
+        !!parentPhone &&
+        normalizeRequestPhone(
+          getRequestValue(request, "parent_phone_number", "parentPhoneNumber")
+        ) === parentPhone
+      );
+    });
+
+    return byFullMatch.length === 1 ? byFullMatch[0] : null;
+  };
+
+  const fetchRegistrationRequestByStudentId = useCallback(async (userId) => {
+    const studentUserId = Number(userId);
+    if (!Number.isInteger(studentUserId) || studentUserId <= 0) return null;
+
+    try {
+      const token = await getToken();
+      if (!token) throw new Error("Token not found");
+
+      const res = await axios.post(
+        RUN_SP_URL,
+        {
+          procedureName: REGISTRATION_REQUEST_BY_STUDENT_PROCEDURE,
+          parameters: [studentUserId],
+        },
+        { headers: { ...API_HEADERS, token } }
+      );
+
+      const data = res?.data?.data;
+      const rows = Array.isArray(data) ? data : data ? [data] : [];
+
+      return (
+        rows.find(
+          (request) => String(request?.deleted ?? "0") !== "1"
+        ) || null
+      );
+    } catch (error) {
+      // Existing list fallback remains available for legacy links and old rows.
+      console.error("student registration request prefill error:", error);
+      return null;
+    }
+  }, []);
+
   const fetchStudents = useCallback(async () => {
     try {
       const data = await getAllStudents();
@@ -271,9 +385,65 @@ const StudentListLayer = () => {
     }
   }, []);
 
+  const fetchRegistrationRequestSeeds = useCallback(async () => {
+    try {
+      const token = await getToken();
+      if (!token) throw new Error("Token not found");
+
+      const res = await axios.post(
+        RUN_SP_URL,
+        {
+          procedureName: REGISTRATION_REQUESTS_PROCEDURE,
+          parameters: [],
+        },
+        { headers: API_HEADERS }
+      );
+
+      const list = Array.isArray(res?.data?.data) ? res.data.data : [];
+      const activeRequests = list.filter(
+        (request) => String(request?.deleted ?? "0") !== "1"
+      );
+      const next = {};
+
+      activeRequests.forEach((request) => {
+        const studentUserId = Number(request?.registered_student_userid);
+        const isDeleted = String(request?.deleted ?? "0") === "1";
+
+        if (!Number.isInteger(studentUserId) || studentUserId <= 0 || isDeleted) {
+          return;
+        }
+
+        const key = String(studentUserId);
+        const current = next[key];
+        const requestCreatedAt = new Date(request?.registered_at || request?.created_at || 0).getTime();
+        const currentCreatedAt = new Date(
+          current?.registered_at || current?.created_at || 0
+        ).getTime();
+
+        if (!current || requestCreatedAt >= currentCreatedAt) {
+          next[key] = request;
+        }
+      });
+
+      setRegistrationRequestsByStudentId(next);
+      setRegistrationRequests(activeRequests);
+      return { byStudentId: next, requests: activeRequests };
+    } catch (e) {
+      // Student listing must remain available even if request-prefill data is unavailable.
+      console.error("registration request prefill load error:", e);
+      return { byStudentId: {}, requests: [] };
+    } finally {
+      setRegistrationRequestsLoaded(true);
+    }
+  }, []);
+
   useEffect(() => {
     fetchStudents();
   }, [fetchStudents]);
+
+  useEffect(() => {
+    fetchRegistrationRequestSeeds();
+  }, [fetchRegistrationRequestSeeds]);
 
   useEffect(() => {
     (async () => {
@@ -787,19 +957,75 @@ const StudentListLayer = () => {
     doc.save(`students_${moment().format("YYYY-MM-DD_HHmm")}.pdf`);
   };
 
-  const openStudent = (row) => {
+  const openStudent = async (row) => {
     const incomplete = isIncomplete(row);
     const uid = getUID(row);
 
     if (incomplete) {
+      // Primary path: request exactly by the newly created student's users.id.
+      // This avoids loading/matching all registration requests when completing later.
+      let registrationRequest = await fetchRegistrationRequestByStudentId(uid);
+
+      if (!registrationRequest) {
+        registrationRequest =
+          registrationRequestsByStudentId[String(uid)] || null;
+      }
+
+      if (!registrationRequest) {
+        registrationRequest = findRegistrationRequestForStudent(
+          row,
+          uid,
+          registrationRequests
+        );
+      }
+
+      if (!registrationRequest && !registrationRequestsLoaded) {
+        const freshRequests = await fetchRegistrationRequestSeeds();
+        registrationRequest =
+          freshRequests.byStudentId[String(uid)] ||
+          findRegistrationRequestForStudent(row, uid, freshRequests.requests);
+      }
+
       const fullname =
-        `${getFirstName(row)} ${getLastName(row)}`.trim() || row.fullname || "";
+        getRequestValue(registrationRequest, "student_name", "studentName") ||
+        `${getFirstName(row)} ${getLastName(row)}`.trim() ||
+        row.fullname ||
+        "";
       setSeedRow({
         id: uid,
-        email: getEmail(row) || "",
-        parentemail: getParentEmail(row) || "",
-        phonenumber: getPhone(row).replace("-", ""),
+        email:
+          getRequestValue(registrationRequest, "student_email", "studentEmail") ||
+          getEmail(row) ||
+          "",
+        parentemail:
+          getRequestValue(
+            registrationRequest,
+            "parent_email_address",
+            "parentEmailAddress"
+          ) || getParentEmail(row) || "",
+        phonenumber:
+          getRequestValue(
+            registrationRequest,
+            "parent_phone_number",
+            "parentPhoneNumber"
+          ) || getPhone(row).replace("-", ""),
         fullname,
+        school: getRequestValue(
+          registrationRequest,
+          "student_school",
+          "studentSchool"
+        ),
+        yearGroup: getRequestValue(
+          registrationRequest,
+          "student_year_group",
+          "studentYearGroup"
+        ),
+        curriculum: getRequestValue(
+          registrationRequest,
+          "student_curriculum",
+          "studentCurriculum",
+          "curriculum"
+        ),
       });
       setSelectedStudentId(null);
     } else {
@@ -1358,24 +1584,88 @@ const StudentListLayer = () => {
           </table>
         </div>
 
-        <div className="d-flex justify-content-between mt-3">
-          <span>
+        <div
+          className="d-flex flex-wrap justify-content-between align-items-center gap-3 mt-3"
+          style={{
+            minHeight: "68px",
+            padding: "14px 16px",
+            background: "#28364a",
+            color: "#f4f7fb",
+          }}
+        >
+          <span
+            style={{
+              fontSize: "16px",
+              lineHeight: 1.5,
+            }}
+          >
             Showing {filteredStudents.length === 0 ? 0 : indexOfFirstStudent + 1} to{" "}
             {Math.min(indexOfLastStudent, filteredStudents.length)} of{" "}
             {filteredStudents.length} entries
           </span>
-          <ul className="pagination">
-            {Array.from({ length: totalPages }).map((_, i) => (
-              <li
-                key={i}
-                className={`page-item ${currentPage === i + 1 ? "active" : ""}`}
-              >
-                <button onClick={() => setCurrentPage(i + 1)} className="page-link">
-                  {i + 1}
-                </button>
-              </li>
-            ))}
-          </ul>
+
+          <div
+            className="d-flex align-items-center gap-2"
+            style={{
+              whiteSpace: "nowrap",
+            }}
+          >
+            <button
+              type="button"
+              className="btn btn-sm btn-outline-secondary"
+              onClick={() =>
+                setCurrentPage((page) => Math.max(1, page - 1))
+              }
+              disabled={currentPage <= 1}
+              style={{
+                minWidth: "88px",
+                height: "40px",
+                padding: "0 14px",
+                border: "1px solid #62748a",
+                borderRadius: "5px",
+                background: "transparent",
+                color: currentPage <= 1 ? "#8290a2" : "#f4f7fb",
+                boxShadow: "none",
+              }}
+            >
+              Previous
+            </button>
+
+            <span
+              className="small"
+              style={{
+                padding: "0 1px",
+                color: "#f4f7fb",
+                fontSize: "15px",
+                fontWeight: 500,
+              }}
+            >
+              Page {currentPage} of {totalPages}
+            </span>
+
+            <button
+              type="button"
+              className="btn btn-sm btn-outline-secondary"
+              onClick={() =>
+                setCurrentPage((page) =>
+                  Math.min(totalPages, page + 1)
+                )
+              }
+              disabled={currentPage >= totalPages}
+              style={{
+                minWidth: "61px",
+                height: "40px",
+                padding: "0 14px",
+                border: "1px solid #62748a",
+                borderRadius: "5px",
+                background: "transparent",
+                color: currentPage >= totalPages ? "#8290a2" : "#f4f7fb",
+                boxShadow: "none",
+              }}
+            >
+              Next
+            </button>
+          </div>
         </div>
       </div>
 

@@ -4,7 +4,9 @@ import moment from "moment";
 import Swal from "sweetalert2";
 import { Icon } from "@iconify/react";
 import { getToken } from "../api/getToken";
+import { getAllStudents } from "../api/getAllStudents";
 import RegisterStudentModal from "../components/RegisterStudentModal";
+import StudentDetailsModal from "../components/StudentDetailsModal";
 
 const BASE_HEADERS = {
   projectid: "1",
@@ -74,6 +76,8 @@ const RegistrationRequestsLayer = () => {
 
 const [showRegisterStudentModal, setShowRegisterStudentModal] = useState(false);
 const [selectedRegisterRow, setSelectedRegisterRow] = useState(null);
+const [showStudentDetailsModal, setShowStudentDetailsModal] = useState(false);
+const [studentDetailsSeed, setStudentDetailsSeed] = useState(null);
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
@@ -106,6 +110,7 @@ const [selectedRegisterRow, setSelectedRegisterRow] = useState(null);
           studentEmail: item.student_email ?? "",
           studentYearGroup: item.student_year_group ?? "",
           studentSchool: item.student_school ?? "",
+          studentCurriculum: item.student_curriculum ?? "",
           parentName: item.parent_name ?? "",
           parentPhoneNumber: item.parent_phone_number ?? "",
           parentEmailAddress: item.parent_email_address ?? "",
@@ -222,6 +227,187 @@ const [selectedRegisterRow, setSelectedRegisterRow] = useState(null);
   return "";
 };
 
+const getCreatedStudentUserId = (response) => {
+  const candidates = [
+    response?.userid,
+    response?.user_id,
+    response?.userId,
+    // add_user returns the created users.id here.
+    response?.id,
+    response?.data?.userid,
+    response?.data?.user_id,
+    response?.data?.userId,
+    response?.data?.id,
+    response?.data?.user?.userid,
+    response?.data?.user?.user_id,
+    response?.data?.user?.id,
+    response?.data?.student?.userid,
+    response?.data?.student?.id,
+    response?.data?.[0]?.userid,
+    response?.data?.[0]?.user_id,
+    response?.data?.[0]?.id,
+    response?.result?.userid,
+    response?.result?.user_id,
+    response?.result?.id,
+  ];
+
+  for (const candidate of candidates) {
+    const id = Number(candidate);
+    if (Number.isInteger(id) && id > 0) return id;
+  }
+
+  return null;
+};
+
+const normalizeComparableText = (value) =>
+  String(value || "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+
+const normalizeComparablePhone = (value) =>
+  String(value || "").replace(/\D/g, "");
+
+const getStudentAccountId = (student) => {
+  const details = student?.userdetails || {};
+  const id = Number(student?.id ?? details?.userid ?? student?.userid);
+  return Number.isInteger(id) && id > 0 ? id : null;
+};
+
+const getStudentAccountName = (student) => {
+  const details = student?.userdetails || {};
+  return normalizeComparableText(
+    student?.fullname ||
+      `${details?.firstname || student?.firstname || ""} ${
+        details?.lastname || student?.lastname || ""
+      }`
+  );
+};
+
+const getStudentAccountEmailValue = (student) => {
+  const details = student?.userdetails || {};
+  return String(
+    student?.email || details?.email || student?.user_email || ""
+  ).trim();
+};
+
+const getStudentAccountEmail = (student) => {
+  return normalizeComparableText(getStudentAccountEmailValue(student));
+};
+
+const getStudentAccountUsername = (student) => {
+  const details = student?.userdetails || {};
+  return normalizeComparableText(
+    student?.username || details?.username || student?.user_username || ""
+  );
+};
+
+const getStudentAccountParentEmail = (student) => {
+  const details = student?.userdetails || {};
+  return normalizeComparableText(
+    student?.parentemail || details?.parentemail || student?.parent_email || ""
+  );
+};
+
+const getStudentAccountPhone = (student) => {
+  const details = student?.userdetails || {};
+  return normalizeComparablePhone(
+    student?.phonenumber || details?.phonenumber || student?.user_phonenumber || ""
+  );
+};
+
+const findCreatedStudentAccount = async (registeredForm, knownUserId = null) => {
+  try {
+    const response = await getAllStudents();
+    const students = response?.getallstudentlist ?? response ?? [];
+    const list = Array.isArray(students) ? students : [];
+
+    if (knownUserId) {
+      const byUserId = list.find(
+        (student) => Number(getStudentAccountId(student)) === Number(knownUserId)
+      );
+      if (byUserId) return byUserId;
+    }
+
+    const email = normalizeComparableText(registeredForm?.email);
+    const username = normalizeComparableText(registeredForm?.username);
+    const fullname = normalizeComparableText(registeredForm?.fullname);
+    const parentEmail = normalizeComparableText(registeredForm?.parentemail);
+    const phone = normalizeComparablePhone(registeredForm?.phonenumber);
+
+    const byEmail = email
+      ? list.filter((student) => getStudentAccountEmail(student) === email)
+      : [];
+
+    if (byEmail.length === 1) return byEmail[0];
+
+    const byUsername = username
+      ? list.filter((student) => getStudentAccountUsername(student) === username)
+      : [];
+
+    if (byUsername.length === 1) return byUsername[0];
+
+    const byFullRegistrationMatch = list.filter((student) => {
+      const candidateName = getStudentAccountName(student);
+      const candidateParentEmail = getStudentAccountParentEmail(student);
+      const candidatePhone = getStudentAccountPhone(student);
+
+      return (
+        !!fullname &&
+        candidateName === fullname &&
+        !!parentEmail &&
+        candidateParentEmail === parentEmail &&
+        !!phone &&
+        candidatePhone === phone
+      );
+    });
+
+    return byFullRegistrationMatch.length === 1
+      ? byFullRegistrationMatch[0]
+      : null;
+  } catch (error) {
+    console.error("findCreatedStudentAccount error =>", error);
+    return null;
+  }
+};
+
+const getCreatedStudentEmail = (response) => {
+  const candidates = [
+    response?.email,
+    response?.data?.email,
+    response?.data?.user?.email,
+    response?.data?.student?.email,
+    response?.data?.[0]?.email,
+    response?.result?.email,
+  ];
+
+  return String(candidates.find((value) => String(value || "").trim()) || "").trim();
+};
+
+const buildStudentDetailsSeed = (
+  row,
+  studentUserId,
+  registeredForm = {},
+  createdStudentEmail = ""
+) => ({
+  id: studentUserId,
+  fullname: getStudentNameFromParentName(row?.studentName, row?.parentName),
+  // With "I don't have an email", add_user generates a real account email.
+  // Always use that generated email when available instead of the empty form value.
+  email: String(
+    createdStudentEmail || registeredForm?.email || row?.studentEmail || ""
+  ).trim(),
+  parentemail: String(
+    registeredForm?.parentemail ?? row?.parentEmailAddress ?? ""
+  ).trim(),
+  phonenumber: String(
+    registeredForm?.phonenumber ?? row?.parentPhoneNumber ?? ""
+  ).trim(),
+  school: row?.studentSchool || "",
+  yearGroup: row?.studentYearGroup || "",
+  curriculum: row?.studentCurriculum || "",
+});
+
 const openRegisterStudentModal = (row) => {
   setSelectedRegisterRow(row);
   setShowRegisterStudentModal(true);
@@ -232,22 +418,52 @@ const closeRegisterStudentModal = () => {
   setSelectedRegisterRow(null);
 };
 
-const markRequestAsRegistered = async (row) => {
-  if (!row?.id) return false;
+const markRequestAsRegistered = async (
+  row,
+  studentUserId,
+  registeredForm = {},
+  createdStudentEmail = ""
+) => {
+  if (!row?.id) return { statusUpdated: false, profileLinked: false };
 
   try {
     const token = await getToken();
     if (!token) throw new Error("Token not found");
 
+    const updateData = [
+      {
+        registration_status: "Registered",
+      },
+    ];
+
+    // Save the exact values used in the registration modal. This keeps the
+    // later Student List prefill identical even when admin corrected an email,
+    // parent email, or phone number before clicking Register Student.
+    if (registeredForm && Object.keys(registeredForm).length) {
+      updateData[0].student_name = String(
+        registeredForm.fullname ?? row?.studentName ?? ""
+      ).trim();
+      updateData[0].student_email = String(
+        createdStudentEmail || registeredForm.email || row?.studentEmail || ""
+      ).trim();
+      updateData[0].parent_email_address = String(
+        registeredForm.parentemail ?? row?.parentEmailAddress ?? ""
+      ).trim();
+      updateData[0].parent_phone_number = String(
+        registeredForm.phonenumber ?? row?.parentPhoneNumber ?? ""
+      ).trim();
+    }
+
+    if (studentUserId) {
+      updateData[0].registered_student_userid = Number(studentUserId);
+      updateData[0].registered_at = moment().format("YYYY-MM-DD HH:mm:ss");
+    }
+
     const payload = {
       token,
       tablename: TABLE_NAME,
       conditions: [{ id: Number(row.id) }],
-      updatedata: [
-        {
-          registration_status: "Registered",
-        },
-      ],
+      updatedata: updateData,
     };
 
     const res = await axios.post(UPDATE_DYNAMIC_URL, payload, {
@@ -268,7 +484,10 @@ const markRequestAsRegistered = async (row) => {
       )
     );
 
-    return true;
+    return {
+      statusUpdated: true,
+      profileLinked: Boolean(studentUserId),
+    };
   } catch (error) {
     console.error("markRequestAsRegistered error =>", error);
 
@@ -278,7 +497,74 @@ const markRequestAsRegistered = async (row) => {
       "warning"
     );
 
-    return false;
+    return { statusUpdated: false, profileLinked: false };
+  }
+};
+
+const handleStudentRegistered = async (registrationResponse, registeredForm) => {
+  const requestRow = selectedRegisterRow;
+  const responseUserId = getCreatedStudentUserId(registrationResponse);
+  const createdStudent = await findCreatedStudentAccount(
+    registeredForm,
+    responseUserId
+  );
+  const studentUserId = responseUserId || getStudentAccountId(createdStudent);
+  const createdStudentEmail =
+    getStudentAccountEmailValue(createdStudent) ||
+    getCreatedStudentEmail(registrationResponse);
+
+  if (!requestRow) {
+    closeRegisterStudentModal();
+    return;
+  }
+
+  const registrationUpdate = await markRequestAsRegistered(
+    requestRow,
+    studentUserId,
+    registeredForm,
+    createdStudentEmail
+  );
+
+  if (!registrationUpdate.statusUpdated) {
+    closeRegisterStudentModal();
+    await fetchRows();
+    return;
+  }
+
+  if (!registrationUpdate.profileLinked) {
+    closeRegisterStudentModal();
+    await fetchRows();
+    await Swal.fire(
+      "Student Registered",
+      "The student account was created and the request status was updated. Profile prefill could not be linked because add_user did not return the new student ID. Please update add_user to return data.userid.",
+      "warning"
+    );
+    return;
+  }
+
+  const completionChoice = await Swal.fire({
+    icon: "success",
+    title: "Student Registered",
+    text: "Would you like to complete this student's profile now?",
+    showCancelButton: true,
+    confirmButtonText: "Complete Profile Now",
+    cancelButtonText: "Do It Later",
+    reverseButtons: true,
+  });
+
+  const seed = buildStudentDetailsSeed(
+    requestRow,
+    studentUserId,
+    registeredForm,
+    createdStudentEmail
+  );
+
+  closeRegisterStudentModal();
+  await fetchRows();
+
+  if (completionChoice.isConfirmed) {
+    setStudentDetailsSeed(seed);
+    setShowStudentDetailsModal(true);
   }
 };
 
@@ -1037,10 +1323,22 @@ const markRequestAsRegistered = async (row) => {
             parentemail: selectedRegisterRow.parentEmailAddress || "",
           }}
           onClose={closeRegisterStudentModal}
-          onSave={async () => {
-            await markRequestAsRegistered(selectedRegisterRow);
-            closeRegisterStudentModal();
-            await fetchRows();
+          onSave={handleStudentRegistered}
+        />
+      )}
+
+      {showStudentDetailsModal && studentDetailsSeed && (
+        <StudentDetailsModal
+          show={showStudentDetailsModal}
+          userid={null}
+          seed={studentDetailsSeed}
+          onClose={() => {
+            setShowStudentDetailsModal(false);
+            setStudentDetailsSeed(null);
+          }}
+          onSave={() => {
+            setShowStudentDetailsModal(false);
+            setStudentDetailsSeed(null);
           }}
         />
       )}

@@ -41,6 +41,11 @@ const toNumberOrEmpty = (v) => {
   return Number.isFinite(n) ? n : "";
 };
 
+const getYearNumberFromGroup = (value) => {
+  const match = String(value || "").match(/\b(1[0-3]|[1-9])\b/);
+  return match ? String(Number(match[1])) : "";
+};
+
 // Pricing → Years list
 async function fetchClassOptions() {
   const res = await fetch(PRICING_URL, { method: "GET", headers });
@@ -128,6 +133,12 @@ const StudentDetailsModal = ({ show, onClose, userid, seed, onSave }) => {
 
     if (isAddMode) {
       const { firstname, lastname } = splitName(seed?.fullname);
+      const seedPhone = String(seed?.phonenumber ?? seed?.phone ?? "").trim();
+      const seedSchool = String(seed?.school ?? seed?.studentSchool ?? "").trim();
+      const seedYearGroup = String(seed?.yearGroup ?? seed?.studentYearGroup ?? "").trim();
+      const seedCurriculum = String(
+        seed?.curriculum ?? seed?.studentCurriculum ?? ""
+      ).trim();
       setFormData({
         active: "1",
         userid: seedUserId,
@@ -135,7 +146,7 @@ const StudentDetailsModal = ({ show, onClose, userid, seed, onSave }) => {
         lastname,
         email: seed?.email || "",
         parentemail: seed?.parentemail || "",
-        phonenumber: seed?.phonenumber || "",
+        phonenumber: seedPhone,
         nationalityid: "",
         gender: "",
         dob: "",
@@ -152,9 +163,9 @@ const StudentDetailsModal = ({ show, onClose, userid, seed, onSave }) => {
         {
           id: undefined,
           userid: seedUserId,
-          university: "",
-          degree: "", // UI stores "1".."13"
-          specialization: "", // curriculum
+          university: seedSchool,
+          degree: getYearNumberFromGroup(seedYearGroup), // UI stores "1".."13"
+          specialization: seedCurriculum, // curriculum
           otherSpecialization: "",
           startdate: "",
           enddate: "",

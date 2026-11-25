@@ -1448,19 +1448,86 @@ const ParentListLayer = ({ useApi = true }) => {
               </table>
             </div>
 
-            <div className="d-flex justify-content-between mt-3">
-              <span>
-                Showing {filteredParents.length === 0 ? 0 : indexOfFirst + 1} to {Math.min(indexOfLast, filteredParents.length)} of {filteredParents.length} entries
+            <div
+              className="d-flex flex-wrap justify-content-between align-items-center gap-3 mt-3"
+              style={{
+                minHeight: "68px",
+                padding: "14px 16px",
+                background: "#28364a",
+                color: "#f4f7fb",
+              }}
+            >
+              <span
+                style={{
+                  fontSize: "16px",
+                  lineHeight: 1.5,
+                }}
+              >
+                Showing {filteredParents.length === 0 ? 0 : indexOfFirst + 1} to{" "}
+                {Math.min(indexOfLast, filteredParents.length)} of{" "}
+                {filteredParents.length} entries
               </span>
-              <ul className="pagination">
-                {Array.from({ length: totalPages }).map((_, i) => (
-                  <li key={i} className={`page-item ${currentPage === i + 1 ? 'active' : ''}`}>
-                    <button onClick={() => handlePageChange(i + 1)} className="page-link">
-                      {i + 1}
-                    </button>
-                  </li>
-                ))}
-              </ul>
+
+              <div
+                className="d-flex align-items-center gap-2"
+                style={{
+                  whiteSpace: "nowrap",
+                }}
+              >
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-secondary"
+                  onClick={() =>
+                    handlePageChange(Math.max(1, currentPage - 1))
+                  }
+                  disabled={currentPage <= 1}
+                  style={{
+                    minWidth: "88px",
+                    height: "40px",
+                    padding: "0 14px",
+                    border: "1px solid #62748a",
+                    borderRadius: "5px",
+                    background: "transparent",
+                    color: currentPage <= 1 ? "#8290a2" : "#f4f7fb",
+                    boxShadow: "none",
+                  }}
+                >
+                  Previous
+                </button>
+
+                <span
+                  className="small"
+                  style={{
+                    padding: "0 1px",
+                    color: "#f4f7fb",
+                    fontSize: "15px",
+                    fontWeight: 500,
+                  }}
+                >
+                  Page {currentPage} of {totalPages}
+                </span>
+
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-secondary"
+                  onClick={() =>
+                    handlePageChange(Math.min(totalPages, currentPage + 1))
+                  }
+                  disabled={currentPage >= totalPages}
+                  style={{
+                    minWidth: "61px",
+                    height: "40px",
+                    padding: "0 14px",
+                    border: "1px solid #62748a",
+                    borderRadius: "5px",
+                    background: "transparent",
+                    color: currentPage >= totalPages ? "#8290a2" : "#f4f7fb",
+                    boxShadow: "none",
+                  }}
+                >
+                  Next
+                </button>
+              </div>
             </div>
           </>
         )}

@@ -211,7 +211,13 @@ const RegisterStudentModal = ({ show, onClose, onSave, seed = null }) => {
         });
 
         if (onSave) {
-          await onSave(res?.data);
+          await onSave(res?.data, {
+            fullname: form.fullname.trim(),
+            email: form.noEmail ? "" : form.email.trim(),
+            username: form.noEmail ? form.username.trim() : "",
+            phonenumber: String(form.phone || "").replace(/\D/g, ""),
+            parentemail: form.parentemail.trim(),
+          });
         } else {
           onClose?.();
         }
