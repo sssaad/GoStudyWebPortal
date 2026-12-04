@@ -12,6 +12,9 @@ import RescheduleBookingModal from "./RescheduleBookingModal";
 const UPDATE_DYNAMIC_DATA_URL =
   "https://api.learnyourlanguage.org/RestController_Thirdparty.php?view=update_dynamic_data";
 
+const SAVE_BOOKING_PAYMENT_URL =
+  "https://api.learnyourlanguage.org/RestController_Thirdparty.php?view=save_booking_payment";
+
 const HARD_DELETE_BOOKING_URL =
   "https://api.learnyourlanguage.org/RestController_Thirdparty.php?view=portal_hard_delete_booking";
 
@@ -25,6 +28,39 @@ const API_HEADERS = {
 
 const PAYMENT_STATUS_OPTIONS = ["Paid", "Unpaid", "Free"];
 const SESSION_TYPE_OPTIONS = ["Online", "In-Person"];
+const CUSTOMER_PAYMENT_METHOD_OPTIONS = [
+  {
+    value: "stripe",
+    label: "Paid via Stripe",
+  },
+  {
+    value: "bacs",
+    label: "Paid via BACS",
+  },
+  {
+    value: "uk_account",
+    label: "Paid via UK Account",
+  },
+  {
+    value: "cash",
+    label: "Paid Via Cash",
+  },
+];
+
+const getCustomerPaymentMethodLabel = (
+  value
+) => {
+  const normalized = String(value || "")
+    .toLowerCase()
+    .trim();
+
+  const match =
+    CUSTOMER_PAYMENT_METHOD_OPTIONS.find(
+      (option) => option.value === normalized
+    );
+
+  return match?.label || "-";
+};
 
 const DarkSelectEditor = ({
   value,
@@ -130,6 +166,182 @@ const ConfirmActionModal = ({
               "Please wait..."
               : confirmText ||
               "Confirm"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const CustomerPaymentModal = ({
+  open,
+  booking,
+  paymentMethod,
+  paymentDate,
+  error,
+  loading,
+  onMethodChange,
+  onDateChange,
+  onSave,
+  onClose,
+}) => {
+  if (!open) {
+    return null;
+  }
+
+  const bookingId =
+    booking?.bookingid ||
+    booking?.id ||
+    "-";
+
+  const bookingDate =
+    booking?.bookdate
+      ? moment(booking.bookdate).format("DD MMM YYYY")
+      : "-";
+
+  return (
+    <div
+      className="lyl-modal-overlay"
+      onClick={loading ? undefined : onClose}
+    >
+      <div
+        className="lyl-modal-card lyl-customer-payment-modal"
+        style={{
+          width: "min(560px, 92vw)",
+        }}
+        onClick={(event) =>
+          event.stopPropagation()
+        }
+      >
+        <div className="lyl-payment-modal-top">
+          <div className="lyl-modal-icon">AED</div>
+
+          <div>
+            <h4 className="lyl-modal-title">
+              Record Customer Payment
+            </h4>
+
+            <p className="lyl-modal-text">
+              Confirm where the payment was received before marking this booking as paid.
+            </p>
+          </div>
+        </div>
+
+        <div className="lyl-payment-booking-summary">
+          <div className="lyl-payment-summary-main">
+            <span className="lyl-payment-summary-label">
+              Student
+            </span>
+            <strong>
+              {booking?.studentname || "This booking"}
+            </strong>
+          </div>
+
+          <div className="lyl-payment-summary-meta">
+            <span>Booking #{bookingId}</span>
+            <span>{bookingDate}</span>
+          </div>
+        </div>
+
+        <div className="lyl-payment-field-group">
+          <div className="lyl-payment-field-heading">
+            <label className="form-label mb-0">
+              Payment Method
+            </label>
+            <span className="lyl-payment-required">
+              Required
+            </span>
+          </div>
+
+          <div
+            className="lyl-payment-method-grid"
+            role="radiogroup"
+            aria-label="Customer payment method"
+          >
+            {CUSTOMER_PAYMENT_METHOD_OPTIONS.map(
+              (option) => {
+                const isSelected =
+                  paymentMethod === option.value;
+
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    className={
+                      `lyl-payment-method-option ${isSelected
+                        ? "selected"
+                        : ""}`
+                    }
+                    disabled={loading}
+                    onClick={() =>
+                      onMethodChange(option.value)
+                    }
+                  >
+                    <span className="lyl-payment-method-check">
+                      {isSelected ? "✓" : ""}
+                    </span>
+                    <span>{option.label}</span>
+                  </button>
+                );
+              }
+            )}
+          </div>
+        </div>
+
+        <div className="lyl-payment-field-group mb-0">
+          <div className="lyl-payment-field-heading">
+            <label
+              className="form-label mb-0"
+              htmlFor="customer-payment-date"
+            >
+              Payment Date
+            </label>
+            <span className="lyl-payment-required">
+              Required
+            </span>
+          </div>
+
+          <input
+            id="customer-payment-date"
+            type="date"
+            className="form-control lyl-payment-date-input"
+            value={paymentDate}
+            disabled={loading}
+            onChange={(event) =>
+              onDateChange(event.target.value)
+            }
+          />
+
+          <div className="lyl-payment-date-help">
+            Use the date the money reached the selected account or was received in cash.
+          </div>
+        </div>
+
+        {error ? (
+          <div className="alert alert-danger py-2 text-start mt-3 mb-0">
+            {error}
+          </div>
+        ) : null}
+
+        <div className="lyl-modal-actions">
+          <button
+            type="button"
+            className="lyl-btn lyl-btn-secondary"
+            onClick={onClose}
+            disabled={loading}
+          >
+            Cancel
+          </button>
+
+          <button
+            type="button"
+            className="lyl-btn lyl-btn-primary"
+            onClick={onSave}
+            disabled={loading}
+          >
+            {loading ? "Saving..." : "Mark as Paid"}
           </button>
         </div>
       </div>
@@ -297,6 +509,26 @@ const RoleAccessLayer = () => {
     confirmLoading,
     setConfirmLoading,
   ] = useState(false);
+
+  const [
+    customerPaymentModal,
+    setCustomerPaymentModal,
+  ] = useState({
+    open: false,
+    item: null,
+    method: "",
+    date: "",
+  });
+
+  const [
+    customerPaymentSaving,
+    setCustomerPaymentSaving,
+  ] = useState(false);
+
+  const [
+    customerPaymentError,
+    setCustomerPaymentError,
+  ] = useState("");
 
   const [
     deleteModal,
@@ -631,6 +863,134 @@ const RoleAccessLayer = () => {
       item?.is_group_booking ||
       0
     ) === 1;
+
+  /*
+   * Older Web App bookings were completed through Stripe before the two
+   * customer-payment columns existed.  Keep those historical rows useful in
+   * the list immediately, even before the one-time SQL backfill is run.
+   */
+  const isLegacyWebsiteStripeBooking = (
+    item
+  ) => {
+    const bookingType = String(
+      item?.booking_type ||
+      item?.bookingType ||
+      ""
+    )
+      .trim()
+      .toLowerCase();
+
+    const paymentStatus = String(
+      item?.payment_status ||
+      item?.group_payment_status ||
+      ""
+    )
+      .trim()
+      .toLowerCase();
+
+    return (
+      bookingType === "web app" &&
+      paymentStatus === "paid"
+    );
+  };
+
+  const normalizeSavedCustomerPaymentMethod = (
+    value
+  ) => {
+    const method = String(value || "")
+      .trim()
+      .toLowerCase();
+
+    const aliases = {
+      card: "stripe",
+      paid_via_stripe: "stripe",
+      paid_via_bacs: "bacs",
+      paid_via_uk_account: "uk_account",
+      paid_via_cash: "cash",
+    };
+
+    const normalized = aliases[method] || method;
+
+    return CUSTOMER_PAYMENT_METHOD_OPTIONS.some(
+      (option) => option.value === normalized
+    )
+      ? normalized
+      : "";
+  };
+
+  const getCustomerPaymentMethod = (
+    item
+  ) => {
+    const groupMethod =
+      normalizeSavedCustomerPaymentMethod(
+        item?.group_payment_method
+      );
+
+    const bookingMethod =
+      normalizeSavedCustomerPaymentMethod(
+        item?.customer_payment_method
+      );
+
+    const storedMethod = isGroupBooking(item)
+      ? groupMethod || bookingMethod
+      : bookingMethod || groupMethod;
+
+    return (
+      storedMethod ||
+      (isLegacyWebsiteStripeBooking(item)
+        ? "stripe"
+        : "")
+    );
+  };
+
+  const getCustomerPaymentDate = (
+    item
+  ) => {
+    const groupDate =
+      String(
+        item?.group_payment_date || ""
+      ).trim();
+
+    const bookingDate =
+      String(
+        item?.customer_payment_date || ""
+      ).trim();
+
+    const value = isGroupBooking(item)
+      ? groupDate || bookingDate
+      : bookingDate || groupDate;
+
+    if (value) {
+      return value.slice(0, 10);
+    }
+
+    const legacyBookDate = String(
+      item?.bookdate || ""
+    ).trim();
+
+    return (
+      isLegacyWebsiteStripeBooking(item) &&
+      legacyBookDate
+    )
+      ? legacyBookDate.slice(0, 10)
+      : "";
+  };
+
+  const getCustomerPaymentDateDisplay = (
+    item
+  ) => {
+    const value = getCustomerPaymentDate(item);
+
+    if (!value) {
+      return "-";
+    }
+
+    const parsed = moment(value, "YYYY-MM-DD", true);
+
+    return parsed.isValid()
+      ? parsed.format("DD MMM YYYY")
+      : value;
+  };
 
   const getGroupRole = (
     item
@@ -2507,6 +2867,189 @@ const RoleAccessLayer = () => {
     );
   };
 
+  const saveBookingPayment =
+    async (
+      item,
+      paymentStatus,
+      customerPaymentMethod = "",
+      customerPaymentDate = ""
+    ) => {
+      const bookingId = getBookingId(item);
+
+      if (!bookingId) {
+        throw new Error(
+          "Booking ID was not found."
+        );
+      }
+
+      const token =
+        await getTokenValue();
+
+      if (!token) {
+        throw new Error(
+          "API token was not found."
+        );
+      }
+
+      const response =
+        await axios.post(
+          SAVE_BOOKING_PAYMENT_URL,
+          {
+            token,
+            bookingid: /^\d+$/.test(
+              String(bookingId)
+            )
+              ? Number(bookingId)
+              : bookingId,
+            payment_status: paymentStatus,
+            customer_payment_method:
+              paymentStatus === "Paid"
+                ? customerPaymentMethod
+                : "",
+            customer_payment_date:
+              paymentStatus === "Paid"
+                ? customerPaymentDate
+                : "",
+          },
+          {
+            headers: API_HEADERS,
+          }
+        );
+
+      if (
+        Number(
+          response?.data?.statusCode
+        ) !== 200
+      ) {
+        throw new Error(
+          response?.data?.message ||
+          "Customer payment could not be saved."
+        );
+      }
+
+      return response.data;
+    };
+
+  const openCustomerPaymentModal = (
+    item
+  ) => {
+    const existingMethod =
+      getCustomerPaymentMethod(item);
+
+    const knownMethod =
+      CUSTOMER_PAYMENT_METHOD_OPTIONS.some(
+        (option) =>
+          option.value === existingMethod
+      )
+        ? existingMethod
+        : "";
+
+    setCustomerPaymentError("");
+
+    setCustomerPaymentModal({
+      open: true,
+      item,
+      method: knownMethod,
+      date:
+        getCustomerPaymentDate(item) ||
+        moment().tz(TZ).format("YYYY-MM-DD"),
+    });
+  };
+
+  const closeCustomerPaymentModal =
+    (force = false) => {
+      if (
+        customerPaymentSaving &&
+        !force
+      ) {
+        return;
+      }
+
+      setCustomerPaymentError("");
+
+      setCustomerPaymentModal({
+        open: false,
+        item: null,
+        method: "",
+        date: "",
+      });
+    };
+
+  const handleSaveCustomerPayment =
+    async () => {
+      const item =
+        customerPaymentModal.item;
+
+      const bookingId =
+        getBookingId(item);
+
+      if (!item || !bookingId) {
+        setCustomerPaymentError(
+          "Booking ID was not found."
+        );
+        return;
+      }
+
+      if (!customerPaymentModal.method) {
+        setCustomerPaymentError(
+          "Please select a payment method."
+        );
+        return;
+      }
+
+      if (!customerPaymentModal.date) {
+        setCustomerPaymentError(
+          "Please select the payment date."
+        );
+        return;
+      }
+
+      setCustomerPaymentSaving(true);
+      setFieldSaving(
+        bookingId,
+        "payment_status",
+        true
+      );
+
+      try {
+        await saveBookingPayment(
+          item,
+          "Paid",
+          customerPaymentModal.method,
+          customerPaymentModal.date
+        );
+
+        try {
+          await fetchBookings();
+        } catch (refreshError) {
+          console.error(
+            "Booking list refresh failed after payment save:",
+            refreshError
+          );
+        }
+
+        showAlert(
+          "success",
+          "Payment Recorded",
+          "The booking has been marked as paid and the customer payment details were saved."
+        );
+
+        closeCustomerPaymentModal(true);
+      } catch (error) {
+        setCustomerPaymentError(
+          error?.message ||
+          "Customer payment could not be saved."
+        );
+      } finally {
+        setCustomerPaymentSaving(false);
+        setFieldSaving(
+          bookingId,
+          "payment_status",
+          false
+        );
+      }
+    };
+
   const updateDynamicBookingData =
     async (
       item,
@@ -2632,14 +3175,19 @@ const RoleAccessLayer = () => {
       "payment_status"
     ) {
       const currentValue =
-        getPaymentStatusDisplay(
-          item?.payment_status
+        getResolvedPaymentStatus(
+          item
         );
 
       if (
         currentValue ===
         newValue
       ) {
+        return;
+      }
+
+      if (newValue === "Paid") {
+        openCustomerPaymentModal(item);
         return;
       }
 
@@ -2801,6 +3349,53 @@ const RoleAccessLayer = () => {
         field,
         true
       );
+
+      /*
+       * Payment status is intentionally not sent through the generic dynamic
+       * endpoint.  The dedicated endpoint validates source/date and keeps all
+       * group-session rows in sync with their single group payment.
+       */
+      if (field === "payment_status") {
+        try {
+          await saveBookingPayment(
+            item,
+            newValue
+          );
+
+          try {
+            await fetchBookings();
+          } catch (refreshError) {
+            console.error(
+              "Booking list refresh failed after payment save:",
+              refreshError
+            );
+          }
+
+          showAlert(
+            "success",
+            "Updated Successfully",
+            `${confirmModal.title} completed successfully.`
+          );
+
+          closeConfirmModal();
+        } catch (error) {
+          showAlert(
+            "error",
+            "Update Failed",
+            error?.message ||
+            "Customer payment could not be saved."
+          );
+        } finally {
+          setConfirmLoading(false);
+          setFieldSaving(
+            bookingId,
+            field,
+            false
+          );
+        }
+
+        return;
+      }
 
       const previousValue =
         field ===
@@ -3507,6 +4102,26 @@ const RoleAccessLayer = () => {
                 item
               ) || "-",
 
+            "Payment Method":
+              getResolvedPaymentStatus(
+                item
+              ) === "Paid"
+                ? getCustomerPaymentMethodLabel(
+                  getCustomerPaymentMethod(
+                    item
+                  )
+                )
+                : "-",
+
+            "Payment Date":
+              getResolvedPaymentStatus(
+                item
+              ) === "Paid"
+                ? getCustomerPaymentDateDisplay(
+                  item
+                )
+                : "-",
+
             "Session Type":
               getSessionTypeDisplay(
                 item?.session_type
@@ -3606,6 +4221,8 @@ const RoleAccessLayer = () => {
       "Amount",
       "Payment Type",
       "Payment Status",
+      "Payment Method",
+      "Payment Date",
       "Session Type",
       "Booking Type",
       "Class Type",
@@ -3666,6 +4283,24 @@ const RoleAccessLayer = () => {
             getResolvedPaymentStatus(
               item
             ) || "-",
+
+            getResolvedPaymentStatus(
+              item
+            ) === "Paid"
+              ? getCustomerPaymentMethodLabel(
+                getCustomerPaymentMethod(
+                  item
+                )
+              )
+              : "-",
+
+            getResolvedPaymentStatus(
+              item
+            ) === "Paid"
+              ? getCustomerPaymentDateDisplay(
+                item
+              )
+              : "-",
 
             getSessionTypeDisplay(
               item?.session_type
@@ -3851,6 +4486,193 @@ const RoleAccessLayer = () => {
               inset 0 0 0 1px rgba(255, 255, 255, 0.02);
             text-align: center;
             color: #ffffff;
+          }
+
+          .lyl-customer-payment-modal {
+            max-width: 560px;
+          }
+
+          .lyl-payment-modal-top {
+            display: flex;
+            align-items: flex-start;
+            gap: 14px;
+            text-align: left;
+          }
+
+          .lyl-payment-modal-top .lyl-modal-icon {
+            margin: 0;
+            flex: 0 0 auto;
+            font-size: 19px;
+          }
+
+          .lyl-payment-modal-top .lyl-modal-title {
+            margin-top: 2px;
+          }
+
+          .lyl-payment-booking-summary {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            margin: 22px 0 18px;
+            padding: 13px 14px;
+            border: 1px solid rgba(147, 197, 253, 0.18);
+            border-radius: 15px;
+            background: rgba(29, 115, 255, 0.10);
+            text-align: left;
+          }
+
+          .lyl-payment-summary-main {
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+          }
+
+          .lyl-payment-summary-main strong {
+            color: #ffffff;
+            font-size: 14px;
+            font-weight: 800;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+          }
+
+          .lyl-payment-summary-label {
+            color: #9dc5ff;
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+          }
+
+          .lyl-payment-summary-meta {
+            flex: 0 0 auto;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 3px;
+            color: #c7d8ef;
+            font-size: 11px;
+            font-weight: 650;
+          }
+
+          .lyl-payment-field-group {
+            margin-bottom: 18px;
+            text-align: left;
+          }
+
+          .lyl-payment-field-heading {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 8px;
+            color: #eef6ff;
+            font-size: 13px;
+            font-weight: 750;
+          }
+
+          .lyl-payment-required {
+            padding: 3px 7px;
+            border-radius: 999px;
+            background: rgba(248, 113, 113, 0.14);
+            border: 1px solid rgba(252, 165, 165, 0.18);
+            color: #fca5a5;
+            font-size: 9px;
+            font-weight: 850;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+          }
+
+          .lyl-payment-method-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 9px;
+          }
+
+          .lyl-payment-method-option {
+            min-height: 47px;
+            border: 1px solid rgba(148, 163, 184, 0.22);
+            border-radius: 12px;
+            padding: 9px 10px;
+            background: rgba(1, 9, 20, 0.22);
+            color: #dce9fb;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            text-align: left;
+            font-size: 12px;
+            font-weight: 750;
+            line-height: 1.3;
+            transition: all 0.18s ease;
+          }
+
+          .lyl-payment-method-option:hover:not(:disabled) {
+            border-color: rgba(96, 165, 250, 0.72);
+            background: rgba(29, 115, 255, 0.13);
+          }
+
+          .lyl-payment-method-option.selected {
+            border-color: #60a5fa;
+            background: rgba(29, 115, 255, 0.20);
+            color: #ffffff;
+            box-shadow: inset 0 0 0 1px rgba(191, 219, 254, 0.12);
+          }
+
+          .lyl-payment-method-option:disabled {
+            opacity: 0.62;
+            cursor: not-allowed;
+          }
+
+          .lyl-payment-method-check {
+            width: 18px;
+            height: 18px;
+            border: 1px solid rgba(148, 163, 184, 0.58);
+            border-radius: 50%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex: 0 0 auto;
+            color: #ffffff;
+            font-size: 11px;
+            font-weight: 900;
+          }
+
+          .lyl-payment-method-option.selected
+          .lyl-payment-method-check {
+            border-color: #60a5fa;
+            background: #2563eb;
+          }
+
+          .lyl-payment-date-input {
+            min-height: 46px;
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            border-radius: 12px;
+            background: rgba(1, 9, 20, 0.26);
+            color: #ffffff;
+            font-weight: 700;
+            box-shadow: none;
+          }
+
+          .lyl-payment-date-input:focus {
+            color: #ffffff;
+            border-color: #60a5fa;
+            background: rgba(1, 9, 20, 0.34);
+            box-shadow: 0 0 0 0.2rem rgba(96, 165, 250, 0.14);
+          }
+
+          .lyl-payment-date-input::-webkit-calendar-picker-indicator {
+            filter: invert(1);
+            cursor: pointer;
+          }
+
+          .lyl-payment-date-help {
+            margin-top: 7px;
+            color: #9fb3cf;
+            font-size: 11px;
+            font-weight: 600;
+            line-height: 1.4;
           }
 
           .lyl-modal-icon {
@@ -4087,6 +4909,59 @@ const RoleAccessLayer = () => {
             min-width: 100px;
           }
 
+          .lyl-payment-detail-card,
+          .lyl-payment-date-card {
+            min-width: 132px;
+            border: 1px solid rgba(59, 130, 246, 0.18);
+            border-radius: 11px;
+            padding: 8px 10px;
+            background: rgba(37, 99, 235, 0.06);
+          }
+
+          .lyl-payment-free-card {
+  border-color: rgba(22, 163, 74, 0.26);
+  background: rgba(22, 163, 74, 0.08);
+}
+
+.lyl-payment-free-card .lyl-payment-detail-method {
+  color: #15803d;
+}
+
+          .lyl-payment-detail-label {
+            color: #64748b;
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: 0.04em;
+            line-height: 1.25;
+            text-transform: uppercase;
+          }
+
+          .lyl-payment-detail-method,
+          .lyl-payment-date-value {
+            margin-top: 3px;
+            color: #1e3a5f;
+            font-size: 12px;
+            font-weight: 800;
+            line-height: 1.35;
+          }
+
+          .lyl-payment-detail-action {
+            margin-top: 5px;
+            padding: 0;
+            border: 0;
+            background: transparent;
+            color: #2563eb;
+            font-size: 11px;
+            font-weight: 800;
+            text-decoration: underline;
+            text-underline-offset: 2px;
+          }
+
+          .lyl-payment-detail-action:disabled {
+            cursor: not-allowed;
+            opacity: 0.6;
+          }
+
           [data-theme="dark"]
           .lyl-class-type-badge.group,
           [data-bs-theme="dark"]
@@ -4109,7 +4984,69 @@ const RoleAccessLayer = () => {
             border-color: rgba(196, 181, 253, 0.22);
           }
 
+          [data-theme="dark"]
+          .lyl-payment-detail-card,
+          [data-bs-theme="dark"]
+          .lyl-payment-detail-card,
+          body.dark-theme
+          .lyl-payment-detail-card,
+          [data-theme="dark"]
+          .lyl-payment-date-card,
+          [data-bs-theme="dark"]
+          .lyl-payment-date-card,
+          body.dark-theme
+          .lyl-payment-date-card {
+            border-color: rgba(147, 197, 253, 0.22);
+            background: rgba(37, 99, 235, 0.14);
+          }
+
+          [data-theme="dark"]
+          .lyl-payment-detail-label,
+          [data-bs-theme="dark"]
+          .lyl-payment-detail-label,
+          body.dark-theme
+          .lyl-payment-detail-label {
+            color: #9fb8d5;
+          }
+
+          [data-theme="dark"]
+          .lyl-payment-detail-method,
+          [data-bs-theme="dark"]
+          .lyl-payment-detail-method,
+          body.dark-theme
+          .lyl-payment-detail-method,
+          [data-theme="dark"]
+          .lyl-payment-date-value,
+          [data-bs-theme="dark"]
+          .lyl-payment-date-value,
+          body.dark-theme
+          .lyl-payment-date-value {
+            color: #e5efff;
+          }
+
+          [data-theme="dark"]
+          .lyl-payment-detail-action,
+          [data-bs-theme="dark"]
+          .lyl-payment-detail-action,
+          body.dark-theme
+          .lyl-payment-detail-action {
+            color: #93c5fd;
+          }
+
           @media (max-width: 480px) {
+            .lyl-payment-booking-summary {
+              align-items: flex-start;
+              flex-direction: column;
+            }
+
+            .lyl-payment-summary-meta {
+              align-items: flex-start;
+            }
+
+            .lyl-payment-method-grid {
+              grid-template-columns: 1fr;
+            }
+
             .lyl-modal-actions {
               flex-direction: column-reverse;
             }
@@ -4155,6 +5092,51 @@ const RoleAccessLayer = () => {
         }
         loading={
           confirmLoading
+        }
+      />
+
+      <CustomerPaymentModal
+        open={
+          customerPaymentModal.open
+        }
+        booking={
+          customerPaymentModal.item
+        }
+        paymentMethod={
+          customerPaymentModal.method
+        }
+        paymentDate={
+          customerPaymentModal.date
+        }
+        error={
+          customerPaymentError
+        }
+        loading={
+          customerPaymentSaving
+        }
+        onMethodChange={(method) => {
+          setCustomerPaymentError("");
+          setCustomerPaymentModal(
+            (previous) => ({
+              ...previous,
+              method,
+            })
+          );
+        }}
+        onDateChange={(date) => {
+          setCustomerPaymentError("");
+          setCustomerPaymentModal(
+            (previous) => ({
+              ...previous,
+              date,
+            })
+          );
+        }}
+        onSave={
+          handleSaveCustomerPayment
+        }
+        onClose={
+          closeCustomerPaymentModal
         }
       />
 
@@ -4561,11 +5543,10 @@ const RoleAccessLayer = () => {
             boxShadow:
               "0 10px 22px rgba(13, 110, 253, 0.22)",
           }}
-          onClick={() =>
-            {
-              setRebookSourceBooking(null);
-              setIsManualBookingOpen(true);
-            }
+          onClick={() => {
+            setRebookSourceBooking(null);
+            setIsManualBookingOpen(true);
+          }
           }
         >
           <span
@@ -4677,6 +5658,14 @@ const RoleAccessLayer = () => {
                 </th>
 
                 <th>
+                  Payment Method
+                </th>
+
+                <th>
+                  Payment Date
+                </th>
+
+                <th>
                   Session Type
                 </th>
 
@@ -4703,7 +5692,7 @@ const RoleAccessLayer = () => {
                 0 ? (
                 <tr>
                   <td
-                    colSpan={17}
+                    colSpan={19}
                     className="text-center"
                   >
                     No records found.
@@ -4779,6 +5768,16 @@ const RoleAccessLayer = () => {
 
                     const currentPaymentStatus =
                       getResolvedPaymentStatus(
+                        item
+                      );
+
+                    const displayPaymentMethod =
+                      getCustomerPaymentMethod(
+                        item
+                      );
+
+                    const displayPaymentDate =
+                      getCustomerPaymentDate(
                         item
                       );
 
@@ -5095,6 +6094,62 @@ const RoleAccessLayer = () => {
                           {paymentSaving ? (
                             <div className="lyl-cell-note">
                               Updating...
+                            </div>
+                          ) : null}
+                        </td>
+
+                        <td>
+                          {currentPaymentStatus === "Free" ? (
+                            <div className="lyl-payment-detail-card lyl-payment-free-card">
+                              <div className="lyl-payment-detail-label">
+                                Customer payment
+                              </div>
+
+                              <div className="lyl-payment-detail-method">
+                                Free
+                              </div>
+                            </div>
+                          ) : currentPaymentStatus === "Paid" ? (
+                            <div className="lyl-payment-detail-card">
+                              <div className="lyl-payment-detail-label">
+                                Customer payment
+                              </div>
+
+                              {displayPaymentMethod ? (
+                                <div className="lyl-payment-detail-method">
+                                  {getCustomerPaymentMethodLabel(
+                                    displayPaymentMethod
+                                  )}
+                                </div>
+                              ) : null}
+
+                              <button
+                                type="button"
+                                className="lyl-payment-detail-action"
+                                disabled={paymentSaving}
+                                onClick={() => openCustomerPaymentModal(item)}
+                              >
+                                {displayPaymentMethod && displayPaymentDate
+                                  ? "Edit details"
+                                  : "Add details"}
+                              </button>
+                            </div>
+                          ) : null}
+                        </td>
+
+                        <td>
+                          {currentPaymentStatus === "Paid" &&
+                            displayPaymentDate ? (
+                            <div className="lyl-payment-date-card">
+                              <div className="lyl-payment-detail-label">
+                                Received on
+                              </div>
+
+                              <div className="lyl-payment-date-value">
+                                {getCustomerPaymentDateDisplay(
+                                  item
+                                )}
+                              </div>
                             </div>
                           ) : null}
                         </td>

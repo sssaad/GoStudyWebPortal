@@ -5,6 +5,24 @@ import { getTimezonesLookup } from "../api/getTimezonesLookup";
 import { getToken } from "../api/getToken";
 
 const ADMIN_TIMEZONE = "Asia/Dubai";
+const CUSTOMER_PAYMENT_METHOD_OPTIONS = [
+  {
+    value: "stripe",
+    label: "Paid via Stripe",
+  },
+  {
+    value: "bacs",
+    label: "Paid via BACS",
+  },
+  {
+    value: "uk_account",
+    label: "Paid via UK Account",
+  },
+  {
+    value: "cash",
+    label: "Paid Via Cash",
+  },
+];
 
 // ---------------- helpers ----------------
 const norm = (v) => String(v ?? "").toLowerCase().trim();
@@ -555,6 +573,8 @@ const ManualBookingModal = ({
   const [sessionType, setSessionType] = useState("Online");
   const [bookingType, setBookingType] = useState("Manual");
   const [paymentStatus, setPaymentStatus] = useState("Paid");
+  const [customerPaymentMethod, setCustomerPaymentMethod] = useState("");
+  const [customerPaymentDate, setCustomerPaymentDate] = useState("");
   const [teacherPayoutAmount, setTeacherPayoutAmount] = useState("");
   const [teacherPayoutPaid, setTeacherPayoutPaid] = useState(false);
   const [teacherPayoutPaidOn, setTeacherPayoutPaidOn] = useState("");
@@ -1053,6 +1073,10 @@ const ManualBookingModal = ({
     setSessionType(rebookSessionType);
     setBookingType("Manual");
     setPaymentStatus(rebookPaymentStatus);
+    setCustomerPaymentMethod("");
+    setCustomerPaymentDate(
+      getTodayDateStr(ADMIN_TIMEZONE)
+    );
     prevPaymentStatusRef.current = rebookPaymentStatus;
     lastNonFreeAmountRef.current = rebookAmount;
 
@@ -1698,6 +1722,7 @@ const ManualBookingModal = ({
   };
 
   const isFreePayment = paymentStatus === "Free";
+  const isPaidPayment = paymentStatus === "Paid";
 
   useEffect(() => {
     const prev = prevPaymentStatusRef.current;
@@ -2623,6 +2648,32 @@ const ManualBookingModal = ({
         paymentStatus
       );
 
+    if (
+      normalizedPaymentStatus === "Paid" &&
+      !customerPaymentMethod
+    ) {
+      await Swal.fire({
+        icon: "warning",
+        title: "Payment Method Required",
+        text:
+          "Please select how the customer paid before creating this paid booking.",
+      });
+      return;
+    }
+
+    if (
+      normalizedPaymentStatus === "Paid" &&
+      !customerPaymentDate
+    ) {
+      await Swal.fire({
+        icon: "warning",
+        title: "Payment Date Required",
+        text:
+          "Please select the date the customer payment was received.",
+      });
+      return;
+    }
+
     const feesNumber =
       normalizedPaymentStatus === "Free"
         ? 0
@@ -2871,7 +2922,9 @@ const ManualBookingModal = ({
         .trim();
 
       const paymentmethod =
-        finalPaymentType === "block"
+        normalizedPaymentStatus === "Free"
+          ? "free"
+          : finalPaymentType === "block"
           ? "credits"
           : finalPaymentType ===
             "subscription"
@@ -2983,6 +3036,15 @@ const ManualBookingModal = ({
 
         payment_status:
           normalizedPaymentStatus,
+
+        ...(normalizedPaymentStatus === "Paid"
+          ? {
+            customer_payment_method:
+              customerPaymentMethod,
+            customer_payment_date:
+              customerPaymentDate,
+          }
+          : {}),
 
         isGroup: Number(isGroup),
 
@@ -3756,6 +3818,35 @@ const ManualBookingModal = ({
               color: var(--mbm-primary);
             }
 
+            .mbmCustomerPaymentState{
+              min-height: 70px;
+              display:flex;
+              flex-direction:column;
+              justify-content:center;
+              gap: 4px;
+              padding: 11px 13px;
+              border: 1px solid ${isDark ? "rgba(251,191,36,0.28)" : "rgba(245,158,11,0.28)"};
+              border-radius: 14px;
+              background: ${isDark ? "rgba(245,158,11,0.10)" : "rgba(245,158,11,0.07)"};
+            }
+
+            .mbmCustomerPaymentState.mbmCustomerPaymentStateFree{
+              border-color: ${isDark ? "rgba(74,222,128,0.30)" : "rgba(22,163,74,0.28)"};
+              background: ${isDark ? "rgba(34,197,94,0.10)" : "rgba(22,163,74,0.07)"};
+            }
+
+            .mbmCustomerPaymentStateTitle{
+              color: var(--mbm-text);
+              font-size: 13px;
+              font-weight: 900;
+            }
+
+            .mbmCustomerPaymentStateText{
+              color: var(--mbm-muted);
+              font-size: 12px;
+              line-height: 1.4;
+            }
+
             .mbmFooter{
               flex: 0 0 auto;
               padding: 14px 16px;
@@ -4118,6 +4209,79 @@ const ManualBookingModal = ({
                     </button>
                   </div>
                 </div>
+
+                {isPaidPayment ? (
+                  <>
+                    <div className="col-lg-3 col-md-6 mbmSessionDetails">
+                      <div className="mbmLabel">
+                        Payment Method
+                      </div>
+
+                      <select
+                        className="form-select mbmControl"
+                        value={customerPaymentMethod}
+                        onChange={(event) =>
+                          setCustomerPaymentMethod(
+                            event.target.value
+                          )
+                        }
+                      >
+                        <option value="">
+                          Select payment method
+                        </option>
+
+                        {CUSTOMER_PAYMENT_METHOD_OPTIONS.map(
+                          (option) => (
+                            <option
+                              key={option.value}
+                              value={option.value}
+                            >
+                              {option.label}
+                            </option>
+                          )
+                        )}
+                      </select>
+                    </div>
+
+                    <div className="col-lg-3 col-md-6 mbmSessionDetails">
+                      <div className="mbmLabel">
+                        Payment Date
+                      </div>
+
+                      <input
+                        type="date"
+                        className="form-control mbmControl"
+                        value={customerPaymentDate}
+                        onChange={(event) =>
+                          setCustomerPaymentDate(
+                            event.target.value
+                          )
+                        }
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <div className="col-lg-6 col-md-12 mbmSessionDetails">
+                    <div
+                      className={`mbmCustomerPaymentState ${isFreePayment
+                        ? "mbmCustomerPaymentStateFree"
+                        : ""
+                        }`}
+                    >
+                      <div className="mbmCustomerPaymentStateTitle">
+                        {isFreePayment
+                          ? "Free booking"
+                          : "Payment pending"}
+                      </div>
+
+                      <div className="mbmCustomerPaymentStateText">
+                        {isFreePayment
+                          ? ""
+                          : ""}
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {renderSchedule({

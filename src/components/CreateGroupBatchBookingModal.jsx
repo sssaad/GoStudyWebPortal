@@ -21,6 +21,35 @@ const API_HEADERS = {
 
 const DEFAULT_PORTAL_DISPLAY_TIMEZONE = "Asia/Dubai";
 
+const CUSTOMER_PAYMENT_METHOD_OPTIONS = [
+  {
+    value: "stripe",
+    label: "Paid via Stripe",
+  },
+  {
+    value: "bacs",
+    label: "Paid via BACS",
+  },
+  {
+    value: "uk_account",
+    label: "Paid via UK Account",
+  },
+  {
+    value: "cash",
+    label: "Paid Via Cash",
+  },
+];
+
+const getCustomerPaymentMethodLabel = (value) => {
+  const normalized = String(value || "").toLowerCase().trim();
+
+  const option = CUSTOMER_PAYMENT_METHOD_OPTIONS.find(
+    (item) => item.value === normalized
+  );
+
+  return option?.label || "-";
+};
+
 const resolveToken = (tokenRes) => {
   if (typeof tokenRes === "string") return tokenRes;
 
@@ -781,7 +810,14 @@ const CreateGroupBatchBookingModal = ({
   const [studentId, setStudentId] = useState("");
   const [studentTz, setStudentTz] = useState(DEFAULT_PORTAL_DISPLAY_TIMEZONE);
   const [paymentStatus, setPaymentStatus] = useState("Paid");
+  const [customerPaymentMethod, setCustomerPaymentMethod] = useState("");
+  const [customerPaymentDate, setCustomerPaymentDate] = useState(
+    moment().tz(DEFAULT_PORTAL_DISPLAY_TIMEZONE).format("YYYY-MM-DD")
+  );
   const [sessionType, setSessionType] = useState("Online");
+
+  const isPaidPayment = paymentStatus === "Paid";
+  const isFreePayment = paymentStatus === "Free";
 
   // Flexible independent week selection.
   const [selectedWeekKeys, setSelectedWeekKeys] = useState([]);
@@ -905,6 +941,7 @@ const CreateGroupBatchBookingModal = ({
 
   const totalSelectedClasses = selectedSessions.length;
   const totalAmount = weeklyPrice * selectedWeeksNumber;
+  const customerChargeAmount = isFreePayment ? 0 : totalAmount;
 
   const getWeekOperationalStatus = (week) => {
     const firstSession = week?.sessions?.[0] || {};
@@ -1399,6 +1436,10 @@ const CreateGroupBatchBookingModal = ({
     setStudentId("");
     setStudentTz(DEFAULT_PORTAL_DISPLAY_TIMEZONE);
     setPaymentStatus("Paid");
+    setCustomerPaymentMethod("");
+    setCustomerPaymentDate(
+      moment().tz(DEFAULT_PORTAL_DISPLAY_TIMEZONE).format("YYYY-MM-DD")
+    );
     setSessionType("Online");
     setSelectedWeekKeys([]);
     setStudentGroupBookings([]);
@@ -1445,6 +1486,23 @@ const CreateGroupBatchBookingModal = ({
     setStudentTz(value || DEFAULT_PORTAL_DISPLAY_TIMEZONE);
   };
 
+  const handlePaymentStatusChange = (value) => {
+    setPaymentStatus(value);
+    setError("");
+
+    if (value === "Paid") {
+      if (!customerPaymentDate) {
+        setCustomerPaymentDate(
+          moment().tz(DEFAULT_PORTAL_DISPLAY_TIMEZONE).format("YYYY-MM-DD")
+        );
+      }
+      return;
+    }
+
+    setCustomerPaymentMethod("");
+    setCustomerPaymentDate("");
+  };
+
   const buildGroupBookingPayload = () => {
     const timezoneid = getTimezoneIdByValue(studentTz);
     const batchCreatedDate = moment().format("YYYY-MM-DD HH:mm:ss");
@@ -1468,14 +1526,16 @@ const CreateGroupBatchBookingModal = ({
       programme_name: programme?.programme_name || "",
       programme_stage: programme?.programme_stage || "",
 
-      weekly_price: Number(totalAmount || 0).toFixed(2),
+      weekly_price: Number(customerChargeAmount || 0).toFixed(2),
       programme_weekly_price: Number(weeklyPrice || 0).toFixed(2),
       selected_weeks: selectedWeeksNumber,
       selected_week_ids: selectedWeekIds,
       selected_week_numbers: selectedWeekNumbers,
       selected_session_ids: selectedSessionIds,
       total_selected_classes: totalSelectedClasses,
-      price_per_week_at_booking: Number(weeklyPrice || 0).toFixed(2),
+      price_per_week_at_booking: Number(
+        isFreePayment ? 0 : weeklyPrice || 0
+      ).toFixed(2),
       batch_key: programme?.batch_key || "",
       group_key: programme?.group_key || "",
       batch_createddate: batchCreatedDate,
@@ -1483,7 +1543,17 @@ const CreateGroupBatchBookingModal = ({
 
       payment_status: paymentStatus,
       paymentmethod:
-        paymentStatus === "Paid" ? "portal_manual" : "portal_unpaid",
+        paymentStatus === "Paid"
+          ? customerPaymentMethod
+          : paymentStatus === "Free"
+            ? "free"
+            : "portal_unpaid",
+      ...(isPaidPayment
+        ? {
+          customer_payment_method: customerPaymentMethod,
+          customer_payment_date: customerPaymentDate,
+        }
+        : {}),
       paymentType: "Group",
       sessionType: sessionType,
       bookingType: "Manual",
@@ -1624,6 +1694,20 @@ const CreateGroupBatchBookingModal = ({
       return;
     }
 
+    if (isPaidPayment && !customerPaymentMethod) {
+      setError(
+        "Please select how the customer paid before creating this paid booking."
+      );
+      return;
+    }
+
+    if (isPaidPayment && !customerPaymentDate) {
+      setError(
+        "Please select the date the customer payment was received."
+      );
+      return;
+    }
+
     const payload = buildGroupBookingPayload();
 
     const confirmResult = await Swal.fire({
@@ -1637,12 +1721,14 @@ const CreateGroupBatchBookingModal = ({
             <strong>Batch:</strong> #${payload?.group_batch_id || "-"}<br/>
             <strong>Student:</strong> ${getStudentName(selectedStudent) || "-"}<br/>
             <strong>Timezone:</strong> ${studentTz}<br/>
-<strong>Payment Status:</strong> ${paymentStatus}<br/>
-<strong>Session Type:</strong> ${sessionType}<br/>
-<strong>Selected Weeks:</strong> ${selectedWeekLabels.join(", ") || "-"}<br/>
+            <strong>Payment Status:</strong> ${paymentStatus}<br/>
+            ${isPaidPayment ? `<strong>Payment Method:</strong> ${getCustomerPaymentMethodLabel(customerPaymentMethod)}<br/>
+            <strong>Payment Date:</strong> ${formatDate(customerPaymentDate)}<br/>` : ""}
+            <strong>Session Type:</strong> ${sessionType}<br/>
+            <strong>Selected Weeks:</strong> ${selectedWeekLabels.join(", ") || "-"}<br/>
             <strong>Selected Week Count:</strong> ${selectedWeeksNumber}<br/>
             <strong>Classes:</strong> ${totalSelectedClasses}<br/>
-            <strong>Total Amount:</strong> AED ${Number(totalAmount || 0).toFixed(
+            <strong>Total Amount:</strong> AED ${Number(customerChargeAmount || 0).toFixed(
         2
       )}
           </div>
@@ -1827,6 +1913,102 @@ const CreateGroupBatchBookingModal = ({
           padding: 16px;
           margin-bottom: 16px;
           overflow: visible;
+        }
+
+        .gb-payment-card {
+          border-color: rgba(96, 165, 250, 0.38);
+          background:
+            radial-gradient(circle at top right, rgba(59, 130, 246, 0.16), transparent 42%),
+            rgba(15, 23, 42, 0.52);
+        }
+
+        .gb-payment-heading {
+          display: flex;
+          align-items: flex-start;
+          justify-content: space-between;
+          gap: 12px;
+          margin-bottom: 14px;
+        }
+
+        .gb-payment-title {
+          color: #ffffff;
+          font-size: 15px;
+          font-weight: 900;
+        }
+
+        .gb-payment-caption {
+          color: #aebed3;
+          font-size: 12px;
+          font-weight: 650;
+          line-height: 1.45;
+          margin-top: 3px;
+        }
+
+        .gb-payment-pill {
+          display: inline-flex;
+          align-items: center;
+          min-height: 24px;
+          padding: 4px 9px;
+          border-radius: 999px;
+          background: rgba(96, 165, 250, 0.16);
+          border: 1px solid rgba(147, 197, 253, 0.28);
+          color: #bfdbfe;
+          font-size: 10px;
+          font-weight: 900;
+          letter-spacing: 0.03em;
+          text-transform: uppercase;
+          white-space: nowrap;
+        }
+
+        .gb-payment-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 12px;
+          margin-top: 14px;
+        }
+
+        .gb-payment-field {
+          border: 1px solid rgba(148, 163, 184, 0.16);
+          border-radius: 13px;
+          background: rgba(2, 6, 23, 0.20);
+          padding: 12px;
+        }
+
+        .gb-payment-field-label {
+          display: flex;
+          align-items: center;
+          gap: 7px;
+          color: #dbeafe;
+          font-size: 12px;
+          font-weight: 850;
+          margin-bottom: 7px;
+        }
+
+        .gb-payment-required {
+          color: #fca5a5;
+          font-size: 10px;
+          font-weight: 900;
+          text-transform: uppercase;
+        }
+
+        .gb-payment-help {
+          margin-top: 7px;
+          color: #94a3b8;
+          font-size: 11px;
+          font-weight: 650;
+          line-height: 1.4;
+        }
+
+        .gb-payment-free-note {
+          margin-top: 14px;
+          border-radius: 12px;
+          padding: 10px 12px;
+          background: rgba(148, 163, 184, 0.10);
+          border: 1px solid rgba(148, 163, 184, 0.16);
+          color: #cbd5e1;
+          font-size: 12px;
+          font-weight: 650;
+          line-height: 1.45;
         }
 
         .gb-label {
@@ -2294,6 +2476,10 @@ const CreateGroupBatchBookingModal = ({
             grid-template-columns: repeat(2, minmax(0, 1fr));
           }
 
+          .gb-payment-grid {
+            grid-template-columns: 1fr;
+          }
+
           .gb-booking-footer button {
             width: 100%;
           }
@@ -2401,18 +2587,93 @@ const CreateGroupBatchBookingModal = ({
             )}
           </div>
 
-          <div className="gb-card">
+          <div className="gb-card gb-payment-card">
+            <div className="gb-payment-heading">
+              <div>
+                <div className="gb-payment-title">Customer Payment</div>
+                <div className="gb-payment-caption">
+                  
+                </div>
+              </div>
+
+              <span className="gb-payment-pill">
+                {isPaidPayment ? "Details required" : paymentStatus}
+              </span>
+            </div>
+
             <div className="gb-label">Payment Status</div>
 
             <select
               className="form-select"
               value={paymentStatus}
               disabled={creating}
-              onChange={(e) => setPaymentStatus(e.target.value)}
+              onChange={(e) => handlePaymentStatusChange(e.target.value)}
             >
               <option value="Paid">Paid</option>
               <option value="Unpaid">Unpaid</option>
+              <option value="Free">Free</option>
             </select>
+
+            {isPaidPayment ? (
+              <div className="gb-payment-grid">
+                <div className="gb-payment-field">
+                  <div className="gb-payment-field-label">
+                    Payment Method
+                    <span className="gb-payment-required">Required</span>
+                  </div>
+
+                  <select
+                    className="form-select"
+                    value={customerPaymentMethod}
+                    disabled={creating}
+                    onChange={(e) => {
+                      setCustomerPaymentMethod(e.target.value);
+                      setError("");
+                    }}
+                  >
+                    <option value="">Select payment method</option>
+
+                    {CUSTOMER_PAYMENT_METHOD_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+
+                  <div className="gb-payment-help">
+                    Select the account or method through which the customer paid.
+                  </div>
+                </div>
+
+                <div className="gb-payment-field">
+                  <div className="gb-payment-field-label">
+                    Payment Date
+                    <span className="gb-payment-required">Required</span>
+                  </div>
+
+                  <input
+                    type="date"
+                    className="form-control"
+                    value={customerPaymentDate}
+                    disabled={creating}
+                    onChange={(e) => {
+                      setCustomerPaymentDate(e.target.value);
+                      setError("");
+                    }}
+                  />
+
+                  <div className="gb-payment-help">
+                    Use the date the money was received.
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="gb-payment-free-note">
+                {paymentStatus === "Free"
+                  ? "This will save as Free with an AED 0.00 customer amount. No payment method or payment date is saved."
+                  : "Payment method and date can be recorded later when this booking is marked as paid."}
+              </div>
+            )}
           </div>
 
           <div className="gb-card">
@@ -2539,7 +2800,7 @@ const CreateGroupBatchBookingModal = ({
               <div className="gb-summary-item">
                 <div className="gb-summary-label">Total</div>
                 <div className="gb-summary-value">
-                  AED {Number(totalAmount || 0).toFixed(2)}
+                  AED {Number(customerChargeAmount || 0).toFixed(2)}
                 </div>
               </div>
             </div>
@@ -2644,3 +2905,4 @@ const CreateGroupBatchBookingModal = ({
 };
 
 export default CreateGroupBatchBookingModal;
+
