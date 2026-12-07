@@ -60,6 +60,7 @@ import InvoiceAddPage from "./pages/InvoiceAddPage";
 import InvoiceEditPage from "./pages/InvoiceEditPage";
 import TeacherListPage from "./pages/TeacherListPage";
 import TeacherPayoutPage from "./pages/TeacherPayoutPage";
+import TeacherEarningsPage from "./pages/TeacherEarningsPage";
 import SubscriptionListPage from "./pages/SubscriptionListPage";
 import BlockSubscriptionListPage from "./pages/BlockSubscriptionListPage";
 import InvoiceListPage from "./pages/InvoiceListPage";
@@ -200,6 +201,7 @@ function App() {
           ["/image-upload", ImageUploadPage],
           ["/invoice-add", InvoiceAddPage],
           ["/teacher-payouts", TeacherPayoutPage],
+          ["/teacher-earnings", TeacherEarningsPage],
           ["/invoice-list", InvoiceListPage],
           ["/invoice-edit", InvoiceEditPage],
           ["/teachers-list", TeacherListPage],

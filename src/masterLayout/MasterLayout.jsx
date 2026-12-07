@@ -43,6 +43,7 @@ const MasterLayout = ({ children }) => {
       "/promocodes",
       "/invoice-list",
       "/teacher-payouts",
+      "/teacher-earnings",
       // "/payments",
     ],
     communication: [
@@ -401,6 +402,7 @@ const MasterLayout = ({ children }) => {
 
               <ChildMenu to="/invoice-list" label="Invoices" dotClass="red-dot" />
               <ChildMenu to="/teacher-payouts" label="Teacher Payouts" dotClass="blue-dot" />
+              <ChildMenu to="/teacher-earnings" label="Teacher Earnings" dotClass="green-dot" />
             </ParentMenu>
 
             <ParentMenu
