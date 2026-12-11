@@ -27,7 +27,24 @@ const LEAD_SOURCE_OPTIONS = [
   { label: "Meta", value: "meta" },
   { label: "Referral", value: "referral" },
   { label: "Website Enquiry", value: "website_enquiry" },
+  ...["ChatGPT", "AI assistant", "Google Search", "Instagram/Facebook", "School", "Guest article", "Direct", "Other"]
+    .map((value) => ({ label: value, value })),
 ];
+
+const CHANNEL_OPTIONS = [
+  { value: "whatsapp", label: "WhatsApp" },
+  { value: "registration", label: "Registration" },
+  { value: "contact_form", label: "Contact form" },
+  { value: "manual", label: "Added by hand" },
+];
+
+const sourceLabel = (value) =>
+  LEAD_SOURCE_OPTIONS.find((option) => norm(option.value) === norm(value))?.label ||
+  String(value || "Unknown");
+const channelLabel = (value) =>
+  CHANNEL_OPTIONS.find((option) => option.value === (value || "manual"))?.label || value;
+const aiSources = new Set(["chatgpt", "ai assistant", "perplexity", "gemini", "copilot", "claude", "deepseek", "meta ai"]);
+const sourceGroup = (value) => aiSources.has(norm(value)) ? "ChatGPT / AI" : sourceLabel(value);
 
 const YEAR_GROUP_OPTIONS = [
   { label: "Early Years", value: "early_years" },
@@ -45,6 +62,7 @@ const MEMBER_OPTIONS = [
 ];
 
 const STATUS_OPTIONS = [
+  { label: "New", value: "new" },
   { label: "Contact Made", value: "contact_made" },
   { label: "Client Registered", value: "client_registered" },
   {
@@ -153,7 +171,9 @@ const normalizeLead = (item) => {
       Number.isFinite(numericId) && numericId > 0
         ? numericId
         : createFallbackId(),
-    lead_source: item?.lead_source || "",
+    lead_source: item?.lead_source || item?.lead_source_last || "",
+    channel: item?.channel || "manual",
+    ref: item?.ref || "",
     client_name: item?.client_name || "",
     client_email: item?.client_email || "",
     client_phone: item?.client_phone || "",
@@ -329,10 +349,56 @@ const themeStyles = `
     --lc-scroll-track: #0f172a;
     --lc-scroll-thumb: #475569;
     --lc-sticky-head-bg: #162132;
+    --lc-footer-bg: #27364a;
   }
 
   .lead-centre-theme {
     color: var(--lc-text);
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    container-type: inline-size;
+  }
+
+  .lead-centre-theme .lc-card,
+  .lead-centre-theme .lc-table-wrap,
+  .lead-centre-theme .lc-stat-item {
+    min-width: 0;
+  }
+
+  .lead-centre-theme .lc-stats-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  @container (max-width: 960px) {
+    .lead-centre-theme .lc-stats-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @container (max-width: 500px) {
+    .lead-centre-theme .lc-stats-grid {
+      grid-template-columns: 1fr;
+      gap: 12px;
+    }
+
+    .lead-centre-theme .lc-card.p-4 {
+      padding: 1rem !important;
+    }
+
+    .lead-centre-theme .lc-hero-actions {
+      display: grid !important;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      width: 100%;
+    }
+
+    .lead-centre-theme .lc-hero-actions .btn {
+      width: 100%;
+    }
+
+
   }
 
   .lead-centre-theme .lc-card {
@@ -490,6 +556,23 @@ const themeStyles = `
     word-break: break-word;
   }
 
+  .lead-centre-theme .lc-col-channel,
+  .lead-centre-theme .lc-col-ref { width: 140px; min-width: 140px; }
+  .lead-centre-theme td.lc-col-email { overflow: hidden; text-overflow: ellipsis; }
+  .lead-centre-theme .lc-month { padding: 1rem; }
+  .lead-centre-theme .lc-month-grid,
+  .lead-centre-theme .lc-filter-grid { display: grid; gap: .75rem; }
+  .lead-centre-theme .lc-month-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr)); }
+  .lead-centre-theme .lc-month-grid > div { padding: .75rem; background: var(--lc-surface-soft); border-radius: 12px; }
+  .lead-centre-theme .lc-month-grid strong { display: block; font-size: 1.5rem; }
+  .lead-centre-theme .lc-filter-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .lead-centre-theme .lc-filter-reset { grid-column: 1 / -1; }
+  @container (max-width: 960px) {
+    .lead-centre-theme .lc-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @container (max-width: 500px) {
+    .lead-centre-theme .lc-filter-grid { grid-template-columns: 1fr; }
+  }
   .lead-centre-theme .lc-col-sl { width: 70px; min-width: 70px; }
   .lead-centre-theme .lc-col-date { width: 130px; min-width: 130px; }
   .lead-centre-theme .lc-col-source { width: 150px; min-width: 150px; }
@@ -573,16 +656,39 @@ const themeStyles = `
     border: 1px solid var(--lc-btn-ghost-border);
   }
 
-  .lead-centre-theme .lc-pagination .page-link {
-    background: var(--lc-surface);
+  .lead-centre-theme .lc-page-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+    margin-top: 12px;
+    padding: 12px 16px;
+    background: var(--lc-footer-bg, var(--lc-surface-soft));
     color: var(--lc-text);
-    border-color: var(--lc-border);
+    font-size: 14px;
   }
 
-  .lead-centre-theme .lc-pagination .page-item.active .page-link {
-    background: #2563eb;
-    border-color: #2563eb;
-    color: #fff;
+  .lead-centre-theme .lc-page-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .lead-centre-theme .lc-page-controls button {
+    padding: 8px 14px;
+    border: 1px solid var(--lc-btn-ghost-border);
+    border-radius: 5px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .lead-centre-theme .lc-page-controls button:disabled {
+    opacity: .4;
+    cursor: default;
   }
 
   .lead-centre-theme .lc-modal-backdrop {
@@ -634,7 +740,7 @@ const themeStyles = `
 
 const StatCard = ({ title, value, icon, borderColor, subText }) => {
   return (
-    <div className="col-xxl-3 col-md-6">
+    <div className="lc-stat-item">
       <div
         className="lc-stat-card p-3 p-md-4"
         style={{ borderTop: `3px solid ${borderColor}` }}
@@ -755,6 +861,14 @@ const LeadFormModal = ({
           <div className="p-4">
             <div className="row g-3">
               <div className="col-md-4">
+                <label className="lc-label">Channel</label>
+                <input className="lc-input" readOnly value={channelLabel(formData.channel)} />
+              </div>
+              <div className="col-md-4">
+                <label className="lc-label">Ref</label>
+                <input className="lc-input" readOnly value={formData.ref || ""} placeholder="-" />
+              </div>
+              <div className="col-md-4">
                 <label className="lc-label">Lead Source *</label>
                 <select
                   className={`lc-select ${
@@ -765,6 +879,9 @@ const LeadFormModal = ({
                   disabled={submitting}
                 >
                   <option value="">Select lead source</option>
+                  {formData.lead_source && !LEAD_SOURCE_OPTIONS.some((o) => o.value === formData.lead_source) && (
+                    <option value={formData.lead_source}>{sourceLabel(formData.lead_source)}</option>
+                  )}
                   {LEAD_SOURCE_OPTIONS.map((item) => (
                     <option key={item.value} value={item.value}>
                       {item.label}
@@ -1042,6 +1159,7 @@ const LeadFormModal = ({
 const LeadCentreLayer = () => {
   const [rows, setRows] = useState([]);
   const [searchTerm, setSearchTerm] = useState("");
+  const [channelFilter, setChannelFilter] = useState("");
   const [sourceFilter, setSourceFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [memberFilter, setMemberFilter] = useState("");
@@ -1053,7 +1171,7 @@ const LeadCentreLayer = () => {
   const [deletingLeadId, setDeletingLeadId] = useState(null);
   const [error, setError] = useState("");
 
-  const itemsPerPage = 10;
+  const itemsPerPage = 15;
 
   const fetchLeads = async ({ silent = false } = {}) => {
     try {
@@ -1186,6 +1304,26 @@ const LeadCentreLayer = () => {
     };
   }, [rows]);
 
+  const monthKey = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Dubai", month: "2-digit", year: "numeric",
+  });
+  const thisMonth = monthKey.format(new Date());
+  const monthlyCounts = new Map(
+    ["ChatGPT / AI", "Google Search", "Instagram/Facebook", "Meta", "Referral", "Direct"]
+      .map((label) => [label, 0])
+  );
+  for (const lead of rows) {
+    const stamp = String(lead.created_at || "").replace(" ", "T");
+    const date = new Date(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(stamp) ? stamp + "Z" : stamp);
+    if (Number.isNaN(date.getTime()) || monthKey.format(date) !== thisMonth) continue;
+    const group = sourceGroup(lead.lead_source);
+    monthlyCounts.set(group, (monthlyCounts.get(group) || 0) + 1);
+  }
+  const sourceFilters = [...new Set([
+    ...LEAD_SOURCE_OPTIONS.map((option) => sourceGroup(option.value)),
+    ...rows.map((lead) => sourceGroup(lead.lead_source)),
+  ])];
+
   const filteredData = useMemo(() => {
     const sTerm = norm(searchTerm);
     const sf = norm(sourceFilter);
@@ -1196,6 +1334,9 @@ const LeadCentreLayer = () => {
       if (toBoolean(item?.is_deleted)) return false;
 
       const fullText = [
+        item.ref,
+        channelLabel(item.channel),
+        sourceLabel(item.lead_source),
         item.client_name,
         item.client_email,
         item.client_phone,
@@ -1214,13 +1355,13 @@ const LeadCentreLayer = () => {
         .toLowerCase();
 
       const matchesSearch = !sTerm || fullText.includes(sTerm);
-      const matchesSource = !sf || norm(item.lead_source) === sf;
+      const matchesSource = !sf || norm(sourceGroup(item.lead_source)) === sf;
       const matchesStatus = !stf || norm(item.status) === stf;
       const matchesMember = !mf || norm(item.go_study_member_leading) === mf;
 
-      return matchesSearch && matchesSource && matchesStatus && matchesMember;
+      return (!channelFilter || item.channel === channelFilter) && matchesSearch && matchesSource && matchesStatus && matchesMember;
     });
-  }, [sortedRows, searchTerm, sourceFilter, statusFilter, memberFilter]);
+  }, [sortedRows, searchTerm, channelFilter, sourceFilter, statusFilter, memberFilter]);
 
   const totalPages = Math.ceil(filteredData.length / itemsPerPage) || 1;
   const safePage = Math.min(Math.max(currentPage, 1), totalPages);
@@ -1230,6 +1371,7 @@ const LeadCentreLayer = () => {
 
   const resetFilters = () => {
     setSearchTerm("");
+    setChannelFilter("");
     setSourceFilter("");
     setStatusFilter("");
     setMemberFilter("");
@@ -1401,7 +1543,9 @@ const LeadCentreLayer = () => {
     const data = filteredData.map((item, i) => ({
       "S.L": i + 1,
       Date: formatDisplayDate(item.created_at),
-      "Lead Source": getOptionLabel(LEAD_SOURCE_OPTIONS, item.lead_source),
+      "Lead Source": sourceLabel(item.lead_source),
+      Channel: channelLabel(item.channel),
+      Ref: item.ref,
       "Client Name": item.client_name || "-",
       "Client Email": item.client_email || "-",
       "Client Phone": item.client_phone || "-",
@@ -1421,7 +1565,12 @@ const LeadCentreLayer = () => {
       Status: getOptionLabel(STATUS_OPTIONS, item.status),
     }));
 
-    const worksheet = XLSX.utils.json_to_sheet(data, { origin: "A2" });
+    const safeRows = data.map((row) => Object.fromEntries(
+      Object.entries(row).map(([key, value]) => [
+        key, typeof value === "string" && /^[=+@-]/.test(value) ? "'" + value : value,
+      ])
+    ));
+    const worksheet = XLSX.utils.json_to_sheet(safeRows, { origin: "A2" });
     XLSX.utils.sheet_add_aoa(worksheet, [["Leads Centre Report"]], {
       origin: "A1",
     });
@@ -1440,6 +1589,8 @@ const LeadCentreLayer = () => {
       "S.L",
       "Date",
       "Lead Source",
+      "Channel",
+      "Ref",
       "Client Name",
       "Client Email",
       "Client Phone",
@@ -1458,7 +1609,9 @@ const LeadCentreLayer = () => {
     const body = filteredData.map((item, i) => [
       i + 1,
       formatDisplayDate(item.created_at),
-      getOptionLabel(LEAD_SOURCE_OPTIONS, item.lead_source),
+      sourceLabel(item.lead_source),
+      channelLabel(item.channel),
+      item.ref || "-",
       item.client_name || "-",
       item.client_email || "-",
       item.client_phone || "-",
@@ -1552,7 +1705,7 @@ const LeadCentreLayer = () => {
           </div>
         ) : null}
 
-        <div className="row g-3">
+        <div className="lc-stats-grid">
           <StatCard
             title="Total Leads"
             value={stats.total}
@@ -1583,14 +1736,23 @@ const LeadCentreLayer = () => {
           />
         </div>
 
+        <section className="lc-card lc-month">
+          <h6>Leads by source · this month</h6>
+          <div className="lc-month-grid">
+            {Array.from(monthlyCounts, ([label, count]) => (
+              <div key={label}><span>{label}</span><strong>{count}</strong></div>
+            ))}
+          </div>
+        </section>
+
         <div className="lc-card p-4">
-          <div className="row g-3">
-            <div className="col-lg-3 col-md-6">
+          <div className="lc-filter-grid">
+            <div className="lc-filter-item">
               <label className="lc-label">Search</label>
               <input
                 type="text"
                 className="lc-input"
-                placeholder="Search name, email, phone, child, notes, responses..."
+                placeholder="Search name, ref, email, phone..."
                 value={searchTerm}
                 onChange={(e) => {
                   setSearchTerm(e.target.value);
@@ -1599,7 +1761,7 @@ const LeadCentreLayer = () => {
               />
             </div>
 
-            <div className="col-lg-3 col-md-6">
+            <div className="lc-filter-item">
               <label className="lc-label">Lead Source</label>
               <select
                 className="lc-select"
@@ -1610,15 +1772,21 @@ const LeadCentreLayer = () => {
                 }}
               >
                 <option value="">All Sources</option>
-                {LEAD_SOURCE_OPTIONS.map((item) => (
-                  <option key={item.value} value={item.value}>
-                    {item.label}
-                  </option>
+                {sourceFilters.map((label) => (
+                  <option key={label} value={label}>{label}</option>
                 ))}
               </select>
             </div>
 
-            <div className="col-lg-3 col-md-6">
+            <div className="lc-filter-item">
+              <label className="lc-label" htmlFor="lc-channel-filter">Channel</label>
+              <select id="lc-channel-filter" className="lc-select" value={channelFilter}
+                onChange={(e) => { setChannelFilter(e.target.value); setCurrentPage(1); }}>
+                <option value="">All Channels</option>
+                {CHANNEL_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </div>
+            <div className="lc-filter-item">
               <label className="lc-label">Status</label>
               <select
                 className="lc-select"
@@ -1637,7 +1805,7 @@ const LeadCentreLayer = () => {
               </select>
             </div>
 
-            <div className="col-lg-3 col-md-6">
+            <div className="lc-filter-item">
               <label className="lc-label">Leading Member</label>
               <select
                 className="lc-select"
@@ -1656,7 +1824,7 @@ const LeadCentreLayer = () => {
               </select>
             </div>
 
-            <div className="col-12 d-flex justify-content-end">
+            <div className="lc-filter-reset d-flex justify-content-end">
               <button className="btn lc-btn-ghost" onClick={resetFilters}>
                 Reset Filters
               </button>
@@ -1677,6 +1845,8 @@ const LeadCentreLayer = () => {
                         <th className="lc-col-sl">S.L</th>
                         <th className="lc-col-date">Date</th>
                         <th className="lc-col-source">Lead Source</th>
+                        <th className="lc-col-channel">Channel</th>
+                        <th className="lc-col-ref">Ref</th>
                         <th className="lc-col-name">Client Name</th>
                         <th className="lc-col-email">Client Email</th>
                         <th className="lc-col-phone">Client Phone</th>
@@ -1698,7 +1868,7 @@ const LeadCentreLayer = () => {
                     <tbody>
                       {currentItems.length === 0 ? (
                         <tr>
-                          <td colSpan={18} className="text-center py-4">
+                          <td colSpan={20} className="text-center py-4">
                             No lead records found.
                           </td>
                         </tr>
@@ -1715,15 +1885,14 @@ const LeadCentreLayer = () => {
 
                             <td className="lc-col-source lc-nowrap">
                               <span className={getSourceClass(item.lead_source)}>
-                                {getOptionLabel(
-                                  LEAD_SOURCE_OPTIONS,
-                                  item.lead_source
-                                )}
+                                {sourceLabel(item.lead_source)}
                               </span>
                             </td>
 
+                            <td className="lc-col-channel">{channelLabel(item.channel)}</td>
+                            <td className="lc-col-ref lc-nowrap">{item.ref || "-"}</td>
                             <td className="lc-col-name lc-wrap fw-semibold">
-                              {item.client_name || "-"}
+                              {item.client_name || (item.channel === "whatsapp" ? "Waiting for chat" : "-")}
                             </td>
 
                             <td className="lc-col-email lc-nowrap">
@@ -1835,31 +2004,23 @@ const LeadCentreLayer = () => {
                 </div>
               </div>
 
-              <div className="d-flex justify-content-between align-items-center flex-wrap gap-3 mt-4">
-                <span className="lc-muted">
-                  Showing {filteredData.length === 0 ? 0 : indexOfFirstItem + 1}{" "}
-                  to {Math.min(indexOfLastItem, filteredData.length)} of{" "}
+              <div className="lc-page-footer">
+                <span aria-live="polite">
+                  Showing {filteredData.length ? indexOfFirstItem + 1 : 0} to{" "}
+                  {Math.min(indexOfLastItem, filteredData.length)} of{" "}
                   {filteredData.length} entries
                 </span>
-
-                <ul className="pagination mb-0 lc-pagination">
-                  {Array.from({ length: totalPages }).map((_, i) => (
-                    <li
-                      key={i}
-                      className={`page-item ${
-                        safePage === i + 1 ? "active" : ""
-                      }`}
-                    >
-                      <button
-                        onClick={() => setCurrentPage(i + 1)}
-                        className="page-link"
-                        type="button"
-                      >
-                        {i + 1}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+                <nav className="lc-page-controls" aria-label="Leads pagination">
+                  <button type="button" disabled={safePage <= 1}
+                    onClick={() => setCurrentPage(safePage - 1)}>
+                    Previous
+                  </button>
+                  <span>Page {safePage} of {totalPages}</span>
+                  <button type="button" disabled={safePage >= totalPages}
+                    onClick={() => setCurrentPage(safePage + 1)}>
+                    Next
+                  </button>
+                </nav>
               </div>
             </>
           )}

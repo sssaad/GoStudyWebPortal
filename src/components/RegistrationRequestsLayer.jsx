@@ -110,6 +110,8 @@ const [studentDetailsSeed, setStudentDetailsSeed] = useState(null);
           studentEmail: item.student_email ?? "",
           studentYearGroup: item.student_year_group ?? "",
           studentSchool: item.student_school ?? "",
+          leadSource: item.lead_source ?? "",
+heardAboutUs: item.heard_about_us ?? "",
           studentCurriculum: item.student_curriculum ?? "",
           parentName: item.parent_name ?? "",
           parentPhoneNumber: item.parent_phone_number ?? "",
@@ -1087,6 +1089,8 @@ const handleStudentRegistered = async (registrationResponse, registeredForm) => 
                     <th>Student Details</th>
                     <th>Parent Details</th>
                     <th>School / Year Group</th>
+                    <th>Source</th>
+<th>Heard about us</th>
                     <th className="text-center">Current Status</th>
                     <th>Submitted On</th>
                     <th className="text-center">Change Status</th>
@@ -1097,7 +1101,7 @@ const handleStudentRegistered = async (registrationResponse, registeredForm) => 
                 <tbody>
                   {currentRows.length === 0 ? (
                     <tr>
-                      <td colSpan={8}>
+                      <td colSpan={10}>
                         <div className="rr-empty">
                           <div className="rr-empty-icon">
                             <Icon icon="mdi:clipboard-search-outline" />
@@ -1204,6 +1208,8 @@ const handleStudentRegistered = async (registrationResponse, registeredForm) => 
                               </span>
                             </div>
                           </td>
+                          <td>{row.leadSource || "-"}</td>
+<td>{row.heardAboutUs || "-"}</td>
 
                           <td className="text-center">
                             <span
