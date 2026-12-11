@@ -871,9 +871,8 @@ const LeadFormModal = ({
               <div className="col-md-4">
                 <label className="lc-label">Lead Source *</label>
                 <select
-                  className={`lc-select ${
-                    errors.lead_source ? "lc-invalid" : ""
-                  }`}
+                  className={`lc-select ${errors.lead_source ? "lc-invalid" : ""
+                    }`}
                   value={formData.lead_source}
                   onChange={(e) => setField("lead_source", e.target.value)}
                   disabled={submitting}
@@ -897,9 +896,8 @@ const LeadFormModal = ({
                 <label className="lc-label">Client Name *</label>
                 <input
                   type="text"
-                  className={`lc-input ${
-                    errors.client_name ? "lc-invalid" : ""
-                  }`}
+                  className={`lc-input ${errors.client_name ? "lc-invalid" : ""
+                    }`}
                   value={formData.client_name}
                   onChange={(e) => setField("client_name", e.target.value)}
                   placeholder="Enter client name"
@@ -914,9 +912,8 @@ const LeadFormModal = ({
                 <label className="lc-label">Client Email</label>
                 <input
                   type="email"
-                  className={`lc-input ${
-                    errors.client_email ? "lc-invalid" : ""
-                  }`}
+                  className={`lc-input ${errors.client_email ? "lc-invalid" : ""
+                    }`}
                   value={formData.client_email}
                   onChange={(e) => setField("client_email", e.target.value)}
                   placeholder="Enter client email"
@@ -1146,8 +1143,8 @@ const LeadFormModal = ({
                   ? "Updating..."
                   : "Saving..."
                 : initialData?.id
-                ? "Update Lead"
-                : "Save Lead"}
+                  ? "Update Lead"
+                  : "Save Lead"}
             </button>
           </div>
         </form>
@@ -1200,8 +1197,8 @@ const LeadCentreLayer = () => {
 
       const apiLeads = Array.isArray(responseData?.data)
         ? responseData.data
-            .map(normalizeLead)
-            .filter((item) => !toBoolean(item?.is_deleted))
+          .map(normalizeLead)
+          .filter((item) => !toBoolean(item?.is_deleted))
         : [];
 
       setRows(apiLeads);
@@ -1439,8 +1436,8 @@ const LeadCentreLayer = () => {
         text: affectedId
           ? `Record ID: ${affectedId}`
           : isEditMode
-          ? "The lead has been updated successfully."
-          : "The lead has been created successfully.",
+            ? "The lead has been updated successfully."
+            : "The lead has been created successfully.",
         confirmButtonText: "OK",
       });
     } catch (err) {
@@ -1951,9 +1948,9 @@ const LeadCentreLayer = () => {
                             <td className="lc-col-member lc-nowrap">
                               {item.go_study_member_leading
                                 ? getOptionLabel(
-                                    MEMBER_OPTIONS,
-                                    item.go_study_member_leading
-                                  )
+                                  MEMBER_OPTIONS,
+                                  item.go_study_member_leading
+                                )
                                 : "-"}
                             </td>
 
