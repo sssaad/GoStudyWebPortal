@@ -5,6 +5,7 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import Swal from "sweetalert2";
 import { getToken } from "../api/getToken";
+import { extractLeadDetails, applyLeadDetails } from "../helper/leadExtract";
 
 const GET_LEADS_API_URL =
   "https://api.learnyourlanguage.org/RestController_Thirdparty.php?view=get_lookup_data";
@@ -35,6 +36,7 @@ const CHANNEL_OPTIONS = [
   { value: "whatsapp", label: "WhatsApp" },
   { value: "registration", label: "Registration" },
   { value: "contact_form", label: "Contact form" },
+  { value: "signup", label: "Website sign-up" },
   { value: "manual", label: "Added by hand" },
 ];
 
@@ -771,10 +773,14 @@ const LeadFormModal = ({
 }) => {
   const [formData, setFormData] = useState(initialData || EMPTY_FORM);
   const [errors, setErrors] = useState({});
+  const [waText, setWaText] = useState("");
+  const [waNote, setWaNote] = useState("");
 
   useEffect(() => {
     setFormData(initialData || EMPTY_FORM);
     setErrors({});
+    setWaText("");
+    setWaNote("");
   }, [initialData, isOpen]);
 
   if (!isOpen) return null;
@@ -799,6 +805,23 @@ const LeadFormModal = ({
     });
 
     setErrors((prev) => ({ ...prev, [key]: "" }));
+  };
+
+  // Reads a pasted WhatsApp message and fills only the empty fields (and Notes).
+  const fillFromWhatsApp = () => {
+    const details = extractLeadDetails(waText);
+    const { form, filled } = applyLeadDetails(formData, details);
+    if (!form.lead_source && details.source) {
+      form.lead_source = details.source;
+      filled.unshift("lead source");
+    }
+    setFormData(form);
+    setErrors({});
+    setWaNote(
+      filled.length
+        ? `Filled: ${filled.join(", ")}. Check, then save.`
+        : "Nothing new found in this message."
+    );
   };
 
   const validate = () => {
@@ -859,6 +882,33 @@ const LeadFormModal = ({
 
         <form onSubmit={submitForm}>
           <div className="p-4">
+            <div className="mb-3">
+              <label className="lc-label">Paste a WhatsApp message to fill the details</label>
+              <textarea
+                rows="3"
+                className="lc-textarea"
+                value={waText}
+                onChange={(e) => setWaText(e.target.value)}
+                placeholder="Paste the parent's WhatsApp message here. Name, email, phone, area, child's year group, curriculum and subjects are picked out. Fields you already filled are kept."
+                disabled={submitting}
+              />
+              <div className="d-flex align-items-center gap-2 mt-2 flex-wrap">
+                <button
+                  type="button"
+                  className="btn btn-sm lc-btn-ghost"
+                  onClick={fillFromWhatsApp}
+                  disabled={submitting || !waText.trim()}
+                >
+                  Fill details from message
+                </button>
+                {waNote ? (
+                  <span className="lc-muted" style={{ fontSize: 13 }}>
+                    {waNote}
+                  </span>
+                ) : null}
+              </div>
+            </div>
+
             <div className="row g-3">
               <div className="col-md-4">
                 <label className="lc-label">Channel</label>
